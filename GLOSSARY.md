@@ -1,0 +1,69 @@
+# Open Bonk
+
+A retro 3D survivorslike where players experience a clear rise in power during a run.
+
+## Language
+
+**Run**:
+One attempt to explore a 3D world, survive escalating waves for roughly 20 minutes, and defeat a final boss. The player may then continue in **Endless Mode**.
+
+**Character**:
+A playable cat with a distinct starting profile.
+
+**Upgrade**:
+A change acquired during a **Run** that increases or transforms the power of a **Character**.
+
+**Build**:
+The combination of **Upgrade** choices that shapes a character during a **Run**.
+
+## Characters
+
+**Cabesita**:
+A scruffy stray cat with normal starting stats, increased luck, and easier loot discovery.
+
+**Kobe**:
+A slender, fast character with low initial attack power.
+
+**Taiga**:
+A balanced character.
+
+**Wallenna**:
+A heavy, aggressive character who hits hard.
+
+## Gameplay
+
+**Endless Mode**:
+A continuation of a successful **Run** after the final boss, with escalating challenges and no fixed ending.
+
+**Experience**:
+Progress earned during a **Run** toward earning **Upgrade** choices; shared between both players in **Local Co-op**.
+
+**Local Co-op**:
+Two players explore the same world on the same device with split-screen views and shared **Experience**, while each chooses an independent **Build**.
+
+**Unlock**:
+A persistent reward that expands future character or item choices without granting cumulative permanent stat bonuses.
+
+**Automatic Attack**:
+An attack activated by the character or equipped item without manual attack input, letting players focus on movement and evasion.
+
+**Level-up**:
+A milestone in **Experience** that offers three randomized **Upgrade** choices. In **Local Co-op**, the world pauses until both players have made their independent choices.
+
+**Downed**:
+A player unable to continue acting until their co-op partner revives them by approaching. A **Run** ends when all players are downed.
+
+**Challenge Modifier**:
+An optional adjustment to enemy pressure, quantity, or speed that increases difficulty and rewards without making essential content exclusive to experienced players.
+
+**Starting Item**:
+A character-specific initial weapon or item that expresses the character profile and can scale during a **Run**. Its presence does not restrict the other attacks the character can acquire.
+
+**Weapon**:
+An item that produces attacks during a **Run**.
+
+**Passive**:
+An item that changes the properties of a **Character** or its **Weapon** without requiring manual activation.
+
+**Evolution**:
+A transformed **Weapon** obtained by combining it with a compatible **Passive** or other qualifying upgrade; it changes how the attack behaves, not just its numbers.

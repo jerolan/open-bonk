@@ -1,0 +1,38 @@
+# Open Bonk: first playable release
+
+Design direction agreed December 23, 2026.
+
+- Retro 3D forest/meadow with greenery, inspired by the starting biome of Megabonk; original level, models and characters.
+- Absurd, playful and chaotic tone; cartoon enemies such as giant rats, possessed toys and strange creatures.
+- The four initial characters are Cabesita, Kobe, Taiga and Wallenna; each has a characteristic Starting Item, but can acquire other attacks and upgrades.
+- First release scope: one map, four characters, six weapons, ten passives, four enemy types and one boss.
+- Goal: a satisfying complete solo and local co-op run before expanding content.
+
+Include at least two weapon evolutions triggered by combinations of weapon and passive upgrades; not every weapon needs an evolution in the first release.
+
+## Experience
+
+- Start slowly with meaningful enemy threats, then escalate into frenetic combat. Upgrades must produce noticeable changes in attack patterns, area, frequency or effects, not only small numerical increases.
+- Allow periods where the player can enjoy growing power before pressure rises again; avoid scaling every enemy exactly with the player.
+- Third-person free exploration and automatic attacks, with movement, camera, jump and dodge.
+- Base map: handcrafted forest terrain with randomized chests, events, enemy placement and rewards on each run.
+- Approximate 20-minute run ending with a boss, followed by optional endless mode.
+- Solo and two-player local split-screen; shared experience, independent builds, simultaneous paused level-up choices and partner revival. Accessible by default; optional higher challenge and extra rewards without essential content locks.
+- Persistent unlocks expand choices, not accumulated permanent power.
+
+## Character starting profiles
+
+| Character | Starting item/attack | Profile |
+| --- | --- | --- |
+| Cabesita | Luck amulet | Scavenger; standard stats, increased luck and loot discovery |
+| Kobe | Fast bursts | Fast, slender, low initial attack |
+| Taiga | Balanced claw attacks | Balanced |
+| Wallenna | Heavy area strikes | Heavy, aggressive, hits hard |
+
+These are starting identities, not restrictions on which weapons or upgrades each character can acquire.
+
+## Platform and delivery
+
+- Browser-first PC release; keyboard and gamepad support, including two local controllers. Touch support deferred.
+- PS1-inspired low-poly visuals. Aim for a sustained 60 FPS in representative solo and split-screen runs; validate on real hardware with a late-run horde rather than an empty scene.
+- Static deploy through GitHub Pages; browser-local unlocks and settings. No accounts, backend, or online multiplayer in this release.

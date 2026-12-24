@@ -36,3 +36,7 @@ These are starting identities, not restrictions on which weapons or upgrades eac
 - Browser-first PC release; keyboard and gamepad support, including two local controllers. Touch support deferred.
 - PS1-inspired low-poly visuals. Aim for a sustained 60 FPS in representative solo and split-screen runs; validate on real hardware with a late-run horde rather than an empty scene.
 - Static deploy through GitHub Pages; browser-local unlocks and settings. No accounts, backend, or online multiplayer in this release.
+
+## Native touch — next increment (#23)
+
+Dec 24, 2026: native touch in the mobile browser is the next priority after the initial PC release. The existing desktop keyboard/gamepad and local co-op paths remain supported. The first touch increment targets solo play; touch-based co-op is deferred. The game requires landscape orientation on touch devices. Use a left virtual joystick for movement, right-thumb drag for camera look, and dedicated jump/dodge buttons; keep automatic attacks and camera assist. Touch plays the same Run, difficulty, upgrades and persistent progression as desktop. Target sustained 60 FPS on the iPhone 16 Pro, with scalable rendering quality for less powerful devices without changing simulation. Remaining UX decisions and acceptance criteria are being refined in [#23](https://github.com/jerolan/open-bonk/issues/23).

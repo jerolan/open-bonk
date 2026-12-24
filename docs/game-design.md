@@ -40,3 +40,11 @@ These are starting identities, not restrictions on which weapons or upgrades eac
 ## Native touch — next increment (#23)
 
 Dec 24, 2026: native touch in the mobile browser is the next priority after the initial PC release. The existing desktop keyboard/gamepad and local co-op paths remain supported. The first touch increment targets solo play; touch-based co-op is deferred. The game requires landscape orientation on touch devices. Use a left virtual joystick for movement, right-thumb drag for camera look, and dedicated jump/dodge buttons; keep automatic attacks and camera assist. Touch plays the same Run, difficulty, upgrades and persistent progression as desktop. Target sustained 60 FPS on the iPhone 16 Pro, with scalable rendering quality for less powerful devices without changing simulation. Remaining UX decisions and acceptance criteria are being refined in [#23](https://github.com/jerolan/open-bonk/issues/23).
+
+### Touch ergonomics (agreed Dec 24)
+
+- Floating movement joystick anchored where the left thumb contacts the movement region. The right-side look region excludes action buttons and menus.
+- Keep Jump and Dodge always visible during play; show Dodge cooldown on the control. No additional Interact button: existing discoveries are proximity-activated. Keep a reachable Pause button. Menus and level-up choices use direct taps.
+- On portrait rotation, loss of visibility/focus or interrupted gestures, pause the Run when appropriate and clear input. Returning to landscape/foreground requires explicit Resume; no elapsed time or queued action leaks into play.
+- Prefer the last intentional input device; physical gamepad use hides touch controls, and touch can reclaim solo control without restarting. No touch-driven co-op in this increment.
+- Keep the HUD readable and action controls inside the screen safe areas. Preserve visible HP, Experience and Run time.

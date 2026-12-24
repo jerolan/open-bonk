@@ -9,10 +9,13 @@ import { DiscoveryRenderer } from './discoveries.ts';
 import { Effects } from './effects.ts';
 import { buildForest, SKY_COLOR } from './forest.ts';
 import { HazardRenderer } from './hazards.ts';
+import { DETAILS, type Detail } from './quality.ts';
 import { Sculpture, snapResolution } from './retro.ts';
 import { ShotRenderer } from './shots.ts';
 
 const CAMERA_DISTANCE = 9;
+/** Lines of the virtual screen at full detail; lower is chunkier. */
+const LINES = 480;
 const GEMS = 400;
 const SHADOWS = 600;
 /** One color per player; the HUD uses the same ones. */
@@ -29,8 +32,7 @@ export interface ViewAngles {
 /** Draws the shared world. It reads the Run and never changes it. */
 export class GameRenderer {
   readonly effects = new Effects();
-  /** Lines of the virtual screen; lower is chunkier. */
-  verticalResolution = 480;
+  private lines = DETAILS[0].lines;
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly cameras: THREE.PerspectiveCamera[] = [];
@@ -75,6 +77,11 @@ export class GameRenderer {
       mesh.count = 0;
       this.scene.add(mesh);
     }
+  }
+
+  set detail({ lines, sparks }: Detail) {
+    this.lines = lines;
+    this.effects.density = sparks;
   }
 
   /** Creates the cats for a Run or a menu and releases the previous ones. */
@@ -201,7 +208,7 @@ export class GameRenderer {
   /** Renders each camera into its own column of the single canvas. */
   private draw(cameras: THREE.PerspectiveCamera[]): void {
     const canvas = this.gl.domElement;
-    const height = Math.min(this.verticalResolution, canvas.clientHeight || 1);
+    const height = Math.max(1, Math.round(Math.min(LINES, canvas.clientHeight) * this.lines));
     const width = Math.max(1, Math.round((canvas.clientWidth / Math.max(1, canvas.clientHeight)) * height));
     if (canvas.width !== width || canvas.height !== height) this.gl.setSize(width, height, false);
     const column = Math.floor(width / cameras.length);

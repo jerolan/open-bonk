@@ -1,3 +1,4 @@
+import { QUALITIES, type Quality } from '../render/quality.ts';
 import type { SaveData, SaveProblem, Settings } from '../save.ts';
 import { MODIFIERS } from '../sim/content.ts';
 import type { ModifierId } from '../sim/types.ts';
@@ -13,6 +14,12 @@ const CAMERA_SPEEDS = [
 
 const speedName = (speed: number) => CAMERA_SPEEDS.find(([value]) => value === speed)?.[1] ?? `${Math.round(speed * 100)}%`;
 
+const QUALITY: Record<Quality, { name: string; text: string }> = {
+  auto: { name: 'Auto', text: 'Draws less detail only while this device struggles.' },
+  high: { name: 'High', text: 'Always full detail.' },
+  low: { name: 'Low', text: 'Chunkier picture and fewer flying bits. Same Run.' },
+};
+
 type Toggle = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 
 const TOGGLES: Record<Toggle, { name: string; text: string }> = {
@@ -27,6 +34,8 @@ export function changeSetting(settings: Settings, action: string): void {
   if (action === 'cameraSpeed') {
     const next = CAMERA_SPEEDS.find(([value]) => value > settings.cameraSpeed) ?? CAMERA_SPEEDS[0];
     settings.cameraSpeed = next[0];
+  } else if (action === 'quality') {
+    settings.quality = QUALITIES[(QUALITIES.indexOf(settings.quality) + 1) % QUALITIES.length];
   } else if (action in TOGGLES) {
     settings[action as Toggle] = !settings[action as Toggle];
   }
@@ -45,6 +54,7 @@ export const settingsScreen = (settings: Settings) => `<div class="scrim light">
     ${toggle(settings, 'invertY')}
     ${toggle(settings, 'calmEffects')}
     ${toggle(settings, 'largeText')}
+    <button class="btn" data-action="quality">Graphics: ${QUALITY[settings.quality].name}<small>${QUALITY[settings.quality].text}</small></button>
     ${back}
   </div></div>`;
 

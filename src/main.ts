@@ -6,6 +6,7 @@ import { KeyboardMouse } from './input/keyboard.ts';
 import { PlayerSlots } from './input/slots.ts';
 import { TouchDevice } from './input/touch.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
+import { AutoQuality, DETAILS } from './render/quality.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
 import { freshSave, SaveFile, type Loadout } from './save.ts';
 import { Run } from './sim/run.ts';
@@ -37,6 +38,7 @@ const menu = new MenuLayer(overlay);
 const levelUp = new LevelUpLayer(overlay, chooseUpgrade);
 const hud = new Hud(document.querySelector('#hud')!);
 const frames = new FrameStats();
+const autoQuality = new AutoQuality();
 const save = new SaveFile(() => localStorage, freshSave(matchMedia('(prefers-reduced-motion: reduce)').matches));
 
 /** The Challenges this page shows. Another tab may save others, but never changes a Run about to start here. */
@@ -107,7 +109,14 @@ function showSettings(done: () => void, focus?: string): void {
 
 function applySettings(): void {
   renderer.effects.reduced = save.data.settings.calmEffects;
+  renderer.detail = DETAILS[detailLevel()];
   scaleUi();
+}
+
+/** 0 is full detail. */
+function detailLevel(): number {
+  const { quality } = save.data.settings;
+  return quality === 'auto' ? autoQuality.level : quality === 'high' ? 0 : DETAILS.length - 1;
 }
 
 function showChallenges(focus?: string): void {
@@ -286,6 +295,7 @@ function startRun(): void {
   );
   hud.build(run);
   frames.reset();
+  autoQuality.newRun();
   resume();
 }
 
@@ -579,6 +589,14 @@ function frame(now: number): void {
     renderer.renderShowcase(dt);
   }
   if (screen === 'playing') frames.record(interval, performance.now() - started);
+  watchQuality(interval);
+}
+
+function watchQuality(interval: number): void {
+  if (screen !== 'playing' || save.data.settings.quality !== 'auto') return autoQuality.interrupt();
+  const { level } = autoQuality;
+  autoQuality.record(interval);
+  if (autoQuality.level !== level) renderer.detail = DETAILS[autoQuality.level];
 }
 
 /** Read-only diagnostics for browser checks and profiling. It cannot change a Run. */
@@ -592,6 +610,7 @@ const diagnostics = {
     resources: renderer.resources(),
     frames: frames.summary(),
     canvas: [canvas.width, canvas.height],
+    detail: detailLevel(),
     views: views.map((v) => ({ ...v })),
     run: run && {
       seed: run.seed,

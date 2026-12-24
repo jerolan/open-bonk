@@ -33,6 +33,16 @@ describe('save', () => {
     ]);
   });
 
+  it('opens a save from before there was a graphics setting, and keeps the choice afterwards', () => {
+    const { quality: _, ...settings } = { ...freshSave().settings, invertY: true };
+    const store = storage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), settings, sardines: 7 }) });
+    const file = open(store);
+    expect(file.problem).toBeNull();
+    expect(file.data).toMatchObject({ sardines: 7, settings: { invertY: true, quality: 'auto' } });
+    file.update((data) => (data.settings.quality = 'low'));
+    expect(open(store).data.settings).toMatchObject({ invertY: true, quality: 'low' });
+  });
+
   it('does not write anything until there is something to keep', () => {
     const store = storage();
     open(store);

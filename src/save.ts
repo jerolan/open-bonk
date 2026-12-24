@@ -1,4 +1,5 @@
 import { CHARACTERS, MODIFIERS, WEAPONS } from './sim/content.ts';
+import { QUALITIES, type Quality } from './render/quality.ts';
 import type { CharacterId, ModifierId, WeaponId } from './sim/types.ts';
 import { HATS, itemUnlock, hatUnlock, type HatId } from './unlocks.ts';
 
@@ -15,6 +16,7 @@ export interface Settings {
   /** Less shaking and fewer particles. */
   calmEffects: boolean;
   largeText: boolean;
+  quality: Quality;
 }
 
 /** What one player brings to the next Run. */
@@ -41,7 +43,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const freshSave = (calmEffects = false): SaveData => ({
   version: VERSION,
-  settings: { cameraAssist: true, cameraSpeed: 1, invertY: false, calmEffects, largeText: false },
+  settings: { cameraAssist: true, cameraSpeed: 1, invertY: false, calmEffects, largeText: false, quality: 'auto' },
   sardines: 0,
   unlocks: [],
   modifiers: [],
@@ -82,6 +84,7 @@ export function parseSave(text: string, fallback: SaveData): { data: SaveData; d
   s.invertY = take(settings.invertY, bool, s.invertY);
   s.calmEffects = take(settings.calmEffects, bool, s.calmEffects);
   s.largeText = take(settings.largeText, bool, s.largeText);
+  s.quality = take(settings.quality, (v) => QUALITIES.includes(v as Quality), s.quality);
 
   data.sardines = take(raw.sardines, (v) => Number.isSafeInteger(v) && (v as number) >= 0, 0);
   const strings = (value: unknown) => {

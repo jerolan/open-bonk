@@ -31,6 +31,8 @@ export class Effects {
   readonly group = new THREE.Group();
   /** Lowers flashes and particle counts for players sensitive to them. */
   reduced = false;
+  /** Share of the particles worth drawing on this device. */
+  density = 1;
   private readonly particles: Particle[] = [];
   private nextParticle = 0;
   private readonly cubes: THREE.InstancedMesh;
@@ -128,7 +130,7 @@ export class Effects {
   }
 
   burst(x: number, y: number, z: number, count: number, color: number, speed = 5, size = 0.16): void {
-    const n = this.reduced ? Math.ceil(count / 3) : count;
+    const n = Math.ceil(count * this.density * (this.reduced ? 1 / 3 : 1));
     for (let i = 0; i < n; i++) {
       const p = this.particles[this.nextParticle];
       this.nextParticle = (this.nextParticle + 1) % PARTICLES;

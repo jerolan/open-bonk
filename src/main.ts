@@ -534,9 +534,11 @@ const coarse = matchMedia('(pointer: coarse)');
 /** Phones play in landscape. Turning one upright covers everything, and the Run waits behind it. */
 function mustRotate(): boolean {
   const gate = upright.matches && (coarse.matches || slots.owners[0] === TOUCH);
-  if (gate && rotate.hidden) pause();
+  const covered = !rotate.hidden;
+  if (gate && !covered) pause();
   rotate.hidden = !gate;
-  return gate;
+  // What the first frame after turning back brings was still pressed behind the gate.
+  return gate || covered;
 }
 
 /** Text keeps its apparent size from a small window up to a large monitor. */

@@ -166,7 +166,7 @@ export function buildForest(world: World): THREE.Group {
     const z = RING.z + Math.sin(a) * 8.6;
     return place(x, world.height(x, z), z, a, 1.2 + (i % 3) * 0.5);
   });
-  group.add(instances(mushroom, plants, [...ring, ...scatter(65, 0.5, 1)]));
+  group.add(instances(mushroom, foliage, [...ring, ...scatter(65, 0.5, 1)]));
 
   const sunflower = new Sculpture()
     .tube(0.07, 0.09, 2.2, 4, 0x4f9d35, { at: [0, 1.1, 0] })
@@ -192,7 +192,7 @@ export function buildForest(world: World): THREE.Group {
     .ball(0.1, 0xfff6dc, { at: [1, 5.6, 0], scale: [1, 1, 0.6] }, 0)
     .ball(0.1, 0xfff6dc, { at: [1.25, 5.5, 0], scale: [1, 1, 0.6] }, 0)
     .build();
-  group.add(instances(flag, plants, [place(FORT.x, world.height(FORT.x, FORT.z + 6.5) + 1.5, FORT.z + 6.5, 0, 1.2)]));
+  group.add(instances(flag, foliage, [place(FORT.x, world.height(FORT.x, FORT.z + 6.5) + 1.5, FORT.z + 6.5, 0, 1.2)]));
 
   const pond = new THREE.Mesh(
     new THREE.CircleGeometry(8.6, 14).rotateX(-Math.PI / 2),

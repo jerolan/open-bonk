@@ -48,7 +48,15 @@ export class Effects {
   private readonly tint = new THREE.Color();
 
   constructor() {
-    this.cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), PARTICLES);
+    // Confetti shrinks away close to the camera, where one piece would cover the view.
+    const confetti = new THREE.MeshBasicMaterial();
+    confetti.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        'vec3 transformed = position * smoothstep(2.0, 6.0, -(modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).z);',
+      );
+    };
+    this.cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), confetti, PARTICLES);
     this.cubes.frustumCulled = false;
     this.cubes.count = 0;
     this.cubes.setColorAt(0, new THREE.Color());

@@ -1,4 +1,4 @@
-import { EVOLUTIONS, WEAPONS } from './content.ts';
+import { ENEMIES, EVOLUTIONS, WEAPONS } from './content.ts';
 import type { Run } from './run.ts';
 import { STEP, type EvolutionId, type Player, type Shot, type ShotLook, type WeaponId, type WeaponState } from './types.ts';
 import { passiveLevel } from './upgrades.ts';
@@ -302,8 +302,9 @@ function strike(run: Run, s: Shot, owner: Player): void {
   }
   if (s.pull) {
     run.enemiesNear(s.x, s.z, s.radius * 2.2, (e, dx, dz, d) => {
-      e.kx -= (dx / d) * s.pull;
-      e.kz -= (dz / d) * s.pull;
+      const pull = s.pull * ENEMIES[e.type].push;
+      e.kx -= (dx / d) * pull;
+      e.kz -= (dz / d) * pull;
     });
   }
   const speed = Math.hypot(s.vx, s.vz);

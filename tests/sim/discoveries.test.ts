@@ -79,7 +79,7 @@ describe('a seeded Run', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const { list } = newRun(seed).discoveries;
       expect(new Set(list.map((d) => d.kind))).toEqual(new Set(['chest', 'gong', 'cushion']));
-      expect(list).toHaveLength(10);
+      expect(list).toHaveLength(15);
       expect(Math.min(...list.filter((d) => d.kind === 'chest').map((d) => Math.hypot(d.x, d.z)))).toBeLessThan(32);
     }
   });

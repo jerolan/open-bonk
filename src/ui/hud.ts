@@ -1,8 +1,8 @@
-import { CHARACTERS, EVOLUTIONS, UPGRADES } from '../sim/content.ts';
+import { CHARACTERS, ENEMIES, EVOLUTIONS, UPGRADES } from '../sim/content.ts';
 import { CUSHION_RADIUS, type Discovery } from '../sim/discoveries.ts';
 import type { ViewAngles } from '../render/renderer.ts';
 import { REVIVE_RANGE, type Run } from '../sim/run.ts';
-import type { DiscoveryMoment, EvolutionId, Player, UpgradeId } from '../sim/types.ts';
+import type { DiscoveryMoment, EvolutionId, Player, UpgradeId, WaveMoment } from '../sim/types.ts';
 import { icon } from './icons.ts';
 import { clock } from './menu.ts';
 
@@ -32,6 +32,16 @@ const MOMENTS: Record<DiscoveryMoment, [string, string]> = {
   nap: ['Perfect nap!', 'Everyone standing is fully healed.'],
 };
 
+const WAVES: Record<WaveMoment, [string, string]> = {
+  bunnies: ['Turbo Bunnies!', 'They blink red, then charge in a straight line.'],
+  toadstools: ['Rude Toadstools!', 'Leave the red circles before the spores land.'],
+  bears: ['Hug Bears!', 'Outrun the stomp, or jump right over it.'],
+  stampede: ['Stampede!', 'Here comes everyone at once.'],
+  siege: ['Siege!', 'The big ones brought friends.'],
+  'boss-soon': ['The ground is humming...', 'Something large was just plugged in.'],
+  boss: ['Suck-o-Tron 9000!', 'Unplug it for good to win the Run.'],
+};
+
 /** In-game readouts. Builds DOM once per Run and then only touches what changed. */
 export class Hud {
   private panels: PlayerPanel[] = [];
@@ -40,6 +50,7 @@ export class Hud {
   private hint?: HTMLElement;
   private levelText?: HTMLElement;
   private experience?: HTMLElement;
+  private boss?: HTMLElement;
 
   constructor(private readonly root: HTMLElement) {}
 
@@ -66,6 +77,7 @@ export class Hud {
         .join('') +
       `<div class="experience" role="img" aria-label="Experience"><i data-experience></i><b class="outlined" data-level></b></div>
        <div class="clock outlined"><span data-clock>0:00</span><small data-tally></small></div>
+       <div class="boss outlined" data-boss hidden><b>${ENEMIES.vacuum.name}</b><div class="bar"><i></i></div></div>
        <div class="hint outlined" data-hint>Attacks are automatic. Keep moving!</div>`;
     const views = [...this.root.querySelectorAll<HTMLElement>('.view')];
     this.panels = views.map((view) => ({
@@ -86,6 +98,7 @@ export class Hud {
     this.tallyText = this.root.querySelector<HTMLElement>('[data-tally]')!;
     this.hint = this.root.querySelector<HTMLElement>('[data-hint]')!;
     this.levelText = this.root.querySelector<HTMLElement>('[data-level]')!;
+    this.boss = this.root.querySelector<HTMLElement>('[data-boss]')!;
     this.experience = this.root.querySelector<HTMLElement>('[data-experience]')!;
   }
 
@@ -108,8 +121,16 @@ export class Hud {
     el.querySelector('i')!.style.transform = `rotate(${yaw - Math.atan2(dx, dz)}rad)`;
   }
 
-  /** Points at the closest thing worth visiting, or reports on the one in progress. */
+  /** Points at the boss, or at the closest thing worth visiting, or reports on the one in progress. */
   private pointToDiscovery(el: HTMLElement, run: Run, p: Player, yaw: number): void {
+    const { boss } = run;
+    el.classList.toggle('urgent', !!boss);
+    if (boss) {
+      el.hidden = p.downed;
+      setText(el.querySelector('span')!, `${ENEMIES.vacuum.name} ${Math.round(Math.hypot(boss.x - p.x, boss.z - p.z))} m`);
+      el.querySelector('i')!.style.transform = `rotate(${yaw - Math.atan2(boss.x - p.x, boss.z - p.z)}rad)`;
+      return;
+    }
     let best: Discovery | undefined;
     let distance = Infinity;
     for (const d of run.discoveries.list) {
@@ -134,6 +155,12 @@ export class Hud {
     this.panels.forEach((_, i) => this.toast(i, `<span><b>${title}</b>${text}</span>`));
   }
 
+  /** Warns everyone about what is coming. */
+  warn(what: WaveMoment): void {
+    const [title, text] = WAVES[what];
+    this.panels.forEach((_, i) => this.toast(i, `<span><b>${title}</b>${text}</span>`, 'warning'));
+  }
+
   reward(player: number, id: UpgradeId, level: number): void {
     // Evolutions have their own, bigger moment.
     if (id in EVOLUTIONS) return;
@@ -145,11 +172,11 @@ export class Hud {
     this.toast(player, `${icon(id)}<span><b>Evolved: ${EVOLUTIONS[id].name}!</b>${EVOLUTIONS[id].levels[0]}</span>`);
   }
 
-  private toast(player: number, html: string): void {
+  private toast(player: number, html: string, kind = ''): void {
     const root = this.panels[player]?.toasts;
     if (!root) return;
     const el = document.createElement('div');
-    el.className = 'toast';
+    el.className = `toast ${kind}`;
     el.innerHTML = html;
     el.dataset.left = String(TOAST_SECONDS);
     root.append(el);
@@ -175,6 +202,10 @@ export class Hud {
     setText(this.tallyText!, `${run.kills} bonked`);
     setText(this.levelText!, `Level ${run.level}`);
     this.experience!.style.transform = `scaleX(${Math.min(1, run.progress / run.experienceNeeded)})`;
+    const { boss } = run;
+    this.boss!.hidden = !boss;
+    if (boss) this.boss!.querySelector('i')!.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
+    this.root.classList.toggle('fighting', !!boss);
     this.hint!.style.opacity = run.time > 7 ? '0' : '1';
     run.players.forEach((p, i) => {
       const panel = this.panels[i];

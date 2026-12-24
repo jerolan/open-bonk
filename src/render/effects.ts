@@ -4,8 +4,8 @@ const PARTICLES = 700;
 const DIGITS = 480;
 const ARCS = 48;
 /** Damage numbers this close together, this soon, would only cover each other. */
-const NUMBER_GAP = 1.5;
-const NUMBER_PAUSE = 0.3;
+const NUMBER_GAP = 2.4;
+const NUMBER_PAUSE = 0.45;
 
 interface Particle {
   x: number;

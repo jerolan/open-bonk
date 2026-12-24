@@ -15,7 +15,7 @@ const BASE: Stats = {
   area: 1,
   critChance: 0.05,
   pickupRadius: 2.6,
-  dodgeCooldown: 1.3,
+  dodgeCooldown: 1.8,
   luck: 1,
   regen: 0,
 };
@@ -31,7 +31,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     name: 'Kobe',
     tagline: 'Slender and very fast. Many tiny hits, little health.',
     startingItem: 'jabs',
-    stats: { ...BASE, maxHp: 80, speed: 8.6, dodgeCooldown: 1 },
+    stats: { ...BASE, maxHp: 80, speed: 8.6, dodgeCooldown: 1.45 },
   },
   taiga: {
     name: 'Taiga',
@@ -162,7 +162,7 @@ export const PASSIVES: Record<PassiveId, UpgradeDef> = {
   },
   zoomies: {
     name: 'Zoomies',
-    levels: ['Run faster. Dodging bonks everything you pass through.', 'Faster, and the dodge bonks harder.', 'Barely in control. Dodge almost constantly.'],
+    levels: ['Run faster. Dodging bonks everything you pass through.', 'Faster, and the dodge bonks harder.', 'Barely in control. Dodge twice as often.'],
   },
   whiskers: {
     name: 'Long Whiskers',
@@ -210,10 +210,16 @@ export interface EnemyDef {
   damage: number;
   radius: number;
   xp: number;
+  /** How much of every push it feels; 0 cannot be moved or slowed. */
+  push: number;
   /** Main body color, reused by the pieces it bursts into. */
   color: number;
 }
 
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
-  rat: { name: 'Gym Rat', hp: 20, speed: 3.7, damage: 5, radius: 0.6, xp: 1, color: 0xa898a4 },
+  rat: { name: 'Gym Rat', hp: 20, speed: 3.7, damage: 5, radius: 0.6, xp: 1, push: 1, color: 0xa898a4 },
+  bunny: { name: 'Turbo Bunny', hp: 24, speed: 4, damage: 8, radius: 0.55, xp: 2, push: 1, color: 0xfff0e0 },
+  toadstool: { name: 'Rude Toadstool', hp: 40, speed: 2.6, damage: 8, radius: 0.7, xp: 4, push: 0.6, color: 0xb45ae0 },
+  bear: { name: 'Hug Bear', hp: 240, speed: 3, damage: 15, radius: 1.25, xp: 14, push: 0.15, color: 0x9a5f38 },
+  vacuum: { name: 'Suck-o-Tron 9000', hp: 26000, speed: 3.6, damage: 13, radius: 1.9, xp: 150, push: 0, color: 0xe8433a },
 };

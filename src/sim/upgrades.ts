@@ -99,4 +99,4 @@ export function deriveStats(p: Pick<Player, 'character' | 'passives'>): Stats {
 }
 
 /** Experience needed to go from `level` to the next one. */
-export const experienceFor = (level: number) => Math.round(4 + (level - 1) * 3 + (level - 1) ** 1.8 * 0.5);
+export const experienceFor = (level: number) => Math.round(4 + (level - 1) * 4 + (level - 1) ** 1.8 * 0.9);

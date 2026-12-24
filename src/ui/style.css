@@ -66,6 +66,14 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .toast { display: flex; gap: 10px; align-items: center; background: rgb(29 26 43 / 0.88); border: 3px solid var(--ink); border-left: 6px solid var(--seat); padding: 7px 10px; font-size: 13px; font-weight: 400; line-height: 1.3; }
 .toast b { display: block; font-size: 16px; color: var(--gold); }
 .toast .icon { width: 36px; height: 36px; flex: none; }
+.toast.warning { border-left-color: var(--hot); }
+.toast.warning b { color: #ff9d8f; }
+.finder.urgent, .finder.urgent i { color: #ff9d8f; }
+.boss { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); width: min(520px, 70%); text-align: center; }
+.boss[hidden] { display: none; }
+.boss b { display: block; font-size: 17px; color: #ff9d8f; margin-bottom: 3px; }
+.boss .bar i { background: #b45ae0; }
+.fighting .toasts { top: 150px; }
 .downed { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); width: min(300px, 86%); text-align: center; font-size: 34px; }
 .downed small { display: block; font-size: 14px; margin: 6px 0 10px; }
 .downed .bar i { background: var(--leaf); }

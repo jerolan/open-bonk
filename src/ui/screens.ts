@@ -11,7 +11,7 @@ const assistButton = (on: boolean) =>
 
 export const titleScreen = (cameraAssist: boolean) => `<main class="title">
   <h1 class="logo outlined"><span>open</span>BONK</h1>
-  <p class="lede outlined">The forest is full of gym rats. Four cats have had enough. Survive, collect Experience, bonk everything.</p>
+  <p class="lede outlined">The forest is full of gym rats. Four cats have had enough. Survive 20 minutes, then unplug whatever is humming in there.</p>
   <div class="stack">
     <button class="btn primary" data-action="solo">Solo Run</button>
     <button class="btn" data-action="coop">Local Co-op<small>Two players, one screen, one very messy forest.</small></button>
@@ -68,10 +68,24 @@ export function pauseScreen(slots: PlayerSlots, cameraAssist: boolean): string {
     </div></div>`;
 }
 
+const tally = (run: Run) => `<dl class="tally"><dt>Survived</dt><dd>${clock(run.time)}</dd><dt>Bonked</dt><dd>${run.kills}</dd><dt>Level</dt><dd>${run.level}</dd>${
+  run.waves.bossesBeaten ? `<dt>Vacuums unplugged</dt><dd>${run.waves.bossesBeaten}</dd>` : ''
+}</dl>`;
+
+export const victoryScreen = (run: Run) => `<div class="scrim light"></div>
+<div class="center panel" role="dialog" aria-label="Victory"><h1>Unplugged!</h1>
+  <p>The Suck-o-Tron 9000 is scrap and the nap spot is yours again. You won this Run.</p>
+  ${tally(run)}
+  <div class="stack">
+    <button class="btn primary" data-action="endless">Endless Mode<small>Keep your Build. The forest only gets angrier.</small></button>
+    <button class="btn" data-action="restart">New Run</button>
+    <button class="btn" data-action="quit">Back to title</button>
+  </div></div>`;
+
 export const resultScreen = (run: Run) => `<div class="scrim"></div>
-<div class="center panel" role="dialog" aria-label="Defeat"><h1>Bonked!</h1>
-  <p>The rats are flexing over your nap spot.</p>
-  <dl class="tally"><dt>Survived</dt><dd>${clock(run.time)}</dd><dt>Bonked</dt><dd>${run.kills}</dd><dt>Experience</dt><dd>${run.xp}</dd></dl>
+<div class="center panel" role="dialog" aria-label="${run.endless ? 'Endless Mode over' : 'Defeat'}"><h1>${run.endless ? 'What a Run!' : 'Bonked!'}</h1>
+  <p>${run.endless ? 'You won, and then kept going. Legend has it the rats still talk about it.' : run.boss ? 'So close! It already looks smug about it.' : 'The rats are flexing over your nap spot.'}</p>
+  ${tally(run)}
   <div class="stack">
     <button class="btn primary" data-action="restart">Try again</button>
     <button class="btn" data-action="quit">Back to title</button>

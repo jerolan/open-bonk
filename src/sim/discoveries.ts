@@ -31,11 +31,14 @@ export const CUSHION_RADIUS = 4;
 const NAP_SECONDS = 7;
 /** Chance that a chest turns out golden, before luck. */
 const GOLDEN = 0.12;
-const OPENING: DiscoveryKind[] = ['chest', 'chest', 'gong', 'chest', 'cushion', 'chest', 'chest', 'gong', 'chest', 'cushion'];
+const OPENING: DiscoveryKind[] = [
+  ...(['chest', 'chest', 'gong', 'chest', 'cushion', 'chest', 'chest', 'gong', 'chest', 'cushion'] as const),
+  ...(['chest', 'gong', 'chest', 'cushion', 'chest'] as const),
+];
 /** Kinds that keep arriving later in the Run. */
 const LATER: DiscoveryKind[] = ['chest', 'chest', 'gong', 'cushion'];
-const ARRIVAL_SECONDS = 45;
-const MAX_OPEN = 10;
+const ARRIVAL_SECONDS = 40;
+const MAX_OPEN = 15;
 /** Finished discoveries stay visible for a while, so players know where they have been. */
 const LINGER_SECONDS = 25;
 
@@ -85,7 +88,9 @@ export class Discoveries {
   private arrive(): void {
     if (this.run.time < this.nextArrival) return;
     this.nextArrival += ARRIVAL_SECONDS;
-    if (this.list.filter((d) => !d.done).length < MAX_OPEN) this.place(this.rng.pick(LATER));
+    if (this.list.filter((d) => !d.done).length >= MAX_OPEN) return;
+    const found = this.place(this.rng.pick(LATER));
+    if (found?.kind === 'chest') this.postGuards(found);
   }
 
   private place(kind: DiscoveryKind, within = Infinity): Discovery | undefined {
@@ -118,7 +123,7 @@ export class Discoveries {
     for (let i = 0; i < count; i++) {
       const a = ((i + this.rng.next() * 0.6) / count) * Math.PI * 2;
       const r = this.rng.range(2.4, 4.5);
-      this.run.spawnEnemy('rat', d.x + Math.sin(a) * r, d.z + Math.cos(a) * r).asleep = true;
+      this.run.spawnEnemy(this.run.waves.recruit(this.rng.next()), d.x + Math.sin(a) * r, d.z + Math.cos(a) * r).asleep = true;
     }
   }
 
@@ -166,7 +171,7 @@ export class Discoveries {
       const pull = Math.min(1, (this.run.world.radius - 2) / Math.hypot(x, z));
       x *= pull;
       z *= pull;
-      this.run.spawnEnemy('rat', x, z).pack = d.id;
+      this.run.spawnEnemy(this.run.waves.recruit(this.rng.next()), x, z).pack = d.id;
     }
     this.run.events.push({ type: 'discovery', what: 'gong', player: p.id, x: d.x, y: d.y, z: d.z });
   }

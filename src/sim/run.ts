@@ -1,3 +1,4 @@
+import { behave, bites } from './behaviors.ts';
 import { CHARACTERS, ENEMIES, EVOLUTIONS } from './content.ts';
 import { Discoveries } from './discoveries.ts';
 import { SpatialGrid } from './grid.ts';
@@ -10,6 +11,8 @@ import {
   type EnemyId,
   type EvolutionId,
   type Gem,
+  type Hazard,
+  type HazardKind,
   type Player,
   type PlayerInput,
   type RunEvent,
@@ -17,10 +20,11 @@ import {
   type UpgradeId,
 } from './types.ts';
 import { createWeapon, deriveStats, experienceFor, grant, passiveLevel, rollOffer, type LevelUpOffer } from './upgrades.ts';
+import { Waves } from './waves.ts';
 import { moveShots, useWeapon } from './weapons.ts';
 import { createWorld, type World } from './world.ts';
 
-export type RunPhase = 'active' | 'levelup' | 'defeat';
+export type RunPhase = 'active' | 'levelup' | 'defeat' | 'victory';
 
 export interface RunOptions {
   seed: number;
@@ -36,12 +40,13 @@ const DODGE_SPEED = 19;
 export const REVIVE_RANGE = 3;
 /** Seconds for the first revival; the second takes twice as long, and so on. */
 const REVIVE_TIME = 2.5;
-const MAX_ENEMIES = 420;
 const MAX_GEMS = 350;
 /** Chance that an enemy leaves a bigger pickup, before luck. */
 const LUCKY_DROP = 0.04;
 /** Distance at which sleeping guards notice a player. */
 const WAKE_RANGE = 9;
+/** Enemies further away than this from everyone come back into play. */
+const LEFT_BEHIND = 46;
 
 /**
  * One Run, independent from rendering and devices. Everything observable happens
@@ -54,8 +59,11 @@ export class Run {
   readonly enemies: Enemy[] = [];
   readonly gems: Gem[] = [];
   readonly shots: Shot[] = [];
+  /** Enemy attacks about to land. */
+  readonly hazards: Hazard[] = [];
   /** Presentation events since the caller last cleared them. */
   readonly events: RunEvent[] = [];
+  readonly waves: Waves;
   readonly discoveries: Discoveries;
   phase: RunPhase = 'active';
   time = 0;
@@ -67,41 +75,63 @@ export class Run {
   /** One offer per player while the phase is `levelup`. */
   offers: LevelUpOffer[] = [];
   kills = 0;
+  /** The boss was beaten and the players chose to go on. */
+  endless = false;
 
-  private readonly spawnRng: Rng;
   private readonly combatRng: Rng;
   private readonly lootRng: Rng;
   private readonly upgradeRngs: Rng[];
   private readonly grid = new SpatialGrid<Enemy>();
   private nextEnemyId = 1;
-  /** Starts with a couple of rats so the first fight arrives within seconds. */
-  private spawnBudget = 2;
+  private bossDefeated = false;
 
   constructor(options: RunOptions) {
     this.seed = options.seed;
-    this.spawnRng = Rng.stream(options.seed, 'spawn');
     this.combatRng = Rng.stream(options.seed, 'combat');
     this.lootRng = Rng.stream(options.seed, 'loot');
     this.upgradeRngs = options.players.map((_, i) => Rng.stream(options.seed, `upgrades${i}`));
     this.players = options.players.map((p, i) => this.createPlayer(i, p.character, options.players.length));
+    this.waves = new Waves(this, options.seed);
     this.discoveries = new Discoveries(this, options.seed);
   }
 
   step(inputs: readonly PlayerInput[]): void {
     if (this.phase !== 'active') return;
     this.time += STEP;
-    this.spawnWave();
+    this.waves.update();
     this.grid.rebuild(this.enemies);
     for (const p of this.players) this.movePlayer(p, inputs[p.id] ?? IDLE);
     this.reviveDowned();
     this.moveEnemies();
+    this.landHazards();
     for (const p of this.players) if (!p.downed) for (const w of p.weapons) useWeapon(this, p, w);
     moveShots(this);
     this.discoveries.update();
     this.moveGems();
     this.sweepDead();
-    if (this.players.every((p) => p.downed)) this.phase = 'defeat';
+    const won = this.bossDefeated && !this.endless;
+    this.bossDefeated = false;
+    if (won) this.phase = 'victory';
+    else if (this.players.every((p) => p.downed)) this.phase = 'defeat';
     else this.offerLevelUp();
+  }
+
+  /** Goes on after a victory, with everyone back on their feet. */
+  continueEndless(): void {
+    if (this.phase !== 'victory') return;
+    this.endless = true;
+    this.phase = 'active';
+    this.waves.startEndless();
+    for (const p of this.players) {
+      p.hp = Math.max(p.hp, p.stats.maxHp * 0.5);
+      p.downed = false;
+      p.revival = 0;
+      p.invulnerable = 2;
+    }
+  }
+
+  get boss(): Enemy | undefined {
+    return this.enemies.find((e) => e.type === 'vacuum' && !e.dead);
   }
 
   private get minutes(): number {
@@ -111,6 +141,15 @@ export class Run {
   /** Enemies harden with time, never with the players' power, so a strong Build stays strong. */
   private get toughness(): number {
     return 1 + this.minutes * 0.3 + this.minutes ** 2 * 0.04;
+  }
+
+  /** Enemies also hit harder and move faster as the Run goes on. */
+  private get menace(): number {
+    return 1 + this.minutes * 0.08;
+  }
+
+  get haste(): number {
+    return 1 + Math.min(0.35, this.minutes * 0.02);
   }
 
   get experienceNeeded(): number {
@@ -186,6 +225,11 @@ export class Run {
       asleep: false,
       slowed: 0,
       pack: 0,
+      act: 'walk',
+      timer: 1,
+      next: 'charge',
+      moves: 0,
+      repeats: 0,
       dead: false,
     };
     this.enemies.push(enemy);
@@ -356,8 +400,9 @@ export class Run {
       // Clears breathing room so the revived player is not caught at once.
       this.grid.near(p.x, p.z, 7, (e) => {
         const d = Math.hypot(e.x - p.x, e.z - p.z) || 1;
-        e.kx += ((e.x - p.x) / d) * 22;
-        e.kz += ((e.z - p.z) / d) * 22;
+        const push = 22 * ENEMIES[e.type].push;
+        e.kx += ((e.x - p.x) / d) * push;
+        e.kz += ((e.z - p.z) / d) * push;
       });
     }
   }
@@ -393,16 +438,17 @@ export class Run {
         const dx = target.x - e.x;
         const dz = target.z - e.z;
         const d = Math.hypot(dx, dz) || 0.001;
-        e.facing = Math.atan2(dx, dz);
-        if (d > e.radius + PLAYER_RADIUS * 0.6) {
-          const speed = def.speed * (e.slowed > 0 ? 0.4 : 1);
-          e.x += (dx / d) * speed * STEP;
-          e.z += (dz / d) * speed * STEP;
+        if (d > LEFT_BEHIND && !e.pack) {
+          this.waves.bringBack(e);
+          continue;
         }
-        // Jumping over an enemy is a legitimate way to avoid it.
-        if (e.attack === 0 && d < e.radius + PLAYER_RADIUS + 0.15 && target.y - e.y < 1.3) {
+        const speed = behave(this, e, target, d) * (e.slowed > 0 && def.push > 0 ? 0.4 : 1);
+        e.x += Math.sin(e.facing) * speed * STEP;
+        e.z += Math.cos(e.facing) * speed * STEP;
+        // Jumping over a small enemy is a legitimate way to avoid it.
+        if (e.attack === 0 && bites(e) && d < e.radius + PLAYER_RADIUS + 0.15 && target.y - e.y < e.radius * 2.2) {
           e.attack = 1.1;
-          this.hurtPlayer(target, def.damage * (1 + 0.1 * this.minutes));
+          this.hurtPlayer(target, def.damage * this.menace);
         }
       }
       e.x += e.kx * STEP;
@@ -410,11 +456,17 @@ export class Run {
       e.kx *= 0.88;
       e.kz *= 0.88;
       this.separate(e);
+      const out = Math.hypot(e.x, e.z) / (this.world.radius - e.radius);
+      if (out > 1) {
+        e.x /= out;
+        e.z /= out;
+      }
       e.y = this.world.height(e.x, e.z);
     }
   }
 
   private separate(e: Enemy): void {
+    const heavy = ENEMIES[e.type].push < 0.5;
     this.grid.near(e.x, e.z, e.radius + 1, (o) => {
       if (o === e) return;
       const dx = e.x - o.x;
@@ -424,8 +476,14 @@ export class Run {
       if (d2 >= min * min) return;
       const d = Math.sqrt(d2) || 0.01;
       const push = ((min - d) / d) * 0.25;
-      e.x += dx * push;
-      e.z += dz * push;
+      // Heavy ones shoulder through the crowd instead of being carried by it.
+      if (heavy && o.radius < e.radius) {
+        o.x -= dx * push;
+        o.z -= dz * push;
+      } else {
+        e.x += dx * push;
+        e.z += dz * push;
+      }
     });
     for (const o of this.world.obstacles) {
       const dx = e.x - o.x;
@@ -474,8 +532,8 @@ export class Run {
     e.hp -= amount;
     e.flash = 0.12;
     e.asleep = false;
-    e.kx += kx * knock;
-    e.kz += kz * knock;
+    e.kx += kx * knock * ENEMIES[e.type].push;
+    e.kz += kz * knock * ENEMIES[e.type].push;
     p.damageDealt += amount;
     this.events.push({ type: 'hit', x: e.x, y: e.y + 1, z: e.z, amount, crit });
     if (e.hp > 0) return;
@@ -484,8 +542,38 @@ export class Run {
     this.kills++;
     this.events.push({ type: 'kill', x: e.x, y: e.y, z: e.z, enemy: e.type });
     this.discoveries.enemyKilled(e);
+    // What was already in the air still lands; the rest dies with its owner.
+    for (const h of this.hazards) if (h.source === e.id && h.kind !== 'spore') h.damage = 0;
+    if (e.type === 'vacuum') {
+      this.bossDefeated = true;
+      this.waves.bossBeaten();
+    }
     const lucky = this.lootRng.chance(LUCKY_DROP * p.stats.luck);
     this.dropExperience(e.x, e.z, ENEMIES[e.type].xp * (lucky ? 5 : 1));
+  }
+
+  /** Marks a circle where something is about to land. */
+  threaten(kind: HazardKind, e: Enemy, x: number, z: number, radius: number, total: number): void {
+    const y = this.world.height(x, z);
+    this.hazards.push({ kind, source: e.id, x, y, z, fromX: e.x, fromY: e.y + e.radius * 2, fromZ: e.z, radius, damage: ENEMIES[e.type].damage * this.menace, age: 0, total });
+  }
+
+  private landHazards(): void {
+    let kept = 0;
+    for (const h of this.hazards) {
+      h.age += STEP;
+      if (h.damage === 0) continue;
+      if (h.age < h.total) {
+        this.hazards[kept++] = h;
+        continue;
+      }
+      this.events.push({ type: 'burst', kind: h.kind, x: h.x, y: h.y, z: h.z, reach: h.radius });
+      for (const p of this.players) {
+        // A well-timed jump clears the shock wave.
+        if (Math.hypot(p.x - h.x, p.z - h.z) < h.radius + 0.2 && p.y - h.y < 1.1) this.hurtPlayer(p, h.damage);
+      }
+    }
+    this.hazards.length = kept;
   }
 
   private hurtPlayer(p: Player, amount: number): void {
@@ -519,8 +607,9 @@ export class Run {
   /** Leaves a pickup on the ground. Enemies use this; scenarios may too. */
   dropExperience(x: number, z: number, value: number): void {
     if (this.gems.length >= MAX_GEMS) {
-      this.gems[this.combatRng.int(this.gems.length)].value += value;
-      return;
+      // The one left behind longest comes back into play, so a full forest never starves a fight.
+      const oldest = this.gems.findIndex((g) => g.target < 0);
+      if (oldest >= 0) value += this.gems.splice(oldest, 1)[0].value;
     }
     this.gems.push({ x, y: this.world.height(x, z) + 0.5, z, value, age: 0, target: -1 });
   }
@@ -556,27 +645,5 @@ export class Run {
       if (!taken) this.gems[kept++] = g;
     }
     this.gems.length = kept;
-  }
-
-  // --- Spawning -----------------------------------------------------------
-
-  private spawnWave(): void {
-    this.spawnBudget += (0.4 + this.minutes * 0.8) * (this.players.length > 1 ? 1.6 : 1) * STEP;
-    while (this.spawnBudget >= 1) {
-      this.spawnBudget -= 1;
-      if (this.enemies.length >= MAX_ENEMIES) continue;
-      const around = this.spawnRng.pick(this.players.filter((p) => !p.downed));
-      const angle = this.spawnRng.range(0, Math.PI * 2);
-      const distance = this.spawnRng.range(17, 24);
-      let x = around.x + Math.sin(angle) * distance;
-      let z = around.z + Math.cos(angle) * distance;
-      const d = Math.hypot(x, z);
-      if (d > this.world.radius - 2) {
-        // Mirror through the player instead of stacking enemies on the border.
-        x = around.x - Math.sin(angle) * distance;
-        z = around.z - Math.cos(angle) * distance;
-      }
-      this.spawnEnemy('rat', x, z);
-    }
   }
 }

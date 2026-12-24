@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { Rng } from '../sim/rng.ts';
-import { ARENA_RADIUS, type Obstacle, type ObstacleKind, type World } from '../sim/world.ts';
+import { ARENA_RADIUS, LANDMARKS, trailDistance, type Obstacle, type ObstacleKind, type World } from '../sim/world.ts';
 import { retroMaterial, Sculpture, speckleTexture } from './retro.ts';
 
 const BARK = 0x7a5230;
+const landmark = (name: string) => LANDMARKS.find((l) => l.name === name)!;
+const POND = landmark('Lazy Pond');
+const RING = landmark('Toadstool Ring');
+const SUNFLOWERS = landmark('Sunflower Patch');
+const FORT = landmark('Cardboard Fort');
 
 const MODELS: Record<ObstacleKind, () => THREE.BufferGeometry> = {
   pine: () =>
@@ -40,6 +45,14 @@ const MODELS: Record<ObstacleKind, () => THREE.BufferGeometry> = {
       .tube(0.5, 0.5, 0.05, 8, 0xd9ae72, { at: [2.92, 0.4, 0], rotate: [0, 0, Math.PI / 2] })
       .tube(0.5, 0.5, 0.05, 8, 0xd9ae72, { at: [-2.92, 0.4, 0], rotate: [0, 0, Math.PI / 2] })
       .build(),
+  crate: () =>
+    new Sculpture()
+      .box(1, 0.9, 1, (_x, y) => (y > 0.85 ? 0xe2b777 : 0xc9975a), { at: [0, 0.45, 0] })
+      .box(0.2, 0.92, 1.02, 0xf0dcae, { at: [0, 0.45, 0] })
+      .box(0.5, 0.04, 1, 0xd3a566, { at: [0.72, 0.84, 0], rotate: [0, 0, -0.6] })
+      .box(0.5, 0.04, 1, 0xd3a566, { at: [-0.72, 0.84, 0], rotate: [0, 0, 0.6] })
+      .box(0.28, 0.2, 0.02, 0x7a4a2c, { at: [0.28, 0.3, 0.51] })
+      .build(),
   pillar: () =>
     new Sculpture()
       .box(1.5, 3.8, 1, (_x, y) => (y > 3 ? 0x7fa362 : 0x9a9c94), { at: [0, 1.7, 0], rotate: [0.06, 0, 0.05] })
@@ -64,8 +77,8 @@ const place = (x: number, y: number, z: number, angle: number, scale: number) =>
   );
 
 function ground(world: World): THREE.Mesh {
-  const size = 260;
-  const geometry = new THREE.PlaneGeometry(size, size, 104, 104).rotateX(-Math.PI / 2).toNonIndexed();
+  const size = 310;
+  const geometry = new THREE.PlaneGeometry(size, size, 124, 124).rotateX(-Math.PI / 2).toNonIndexed();
   const position = geometry.getAttribute('position');
   for (let i = 0; i < position.count; i++) position.setY(i, world.height(position.getX(i), position.getZ(i)));
   const rng = new Rng(4);
@@ -77,9 +90,8 @@ function ground(world: World): THREE.Mesh {
     const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3;
     const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
     color.set(rng.pick(grass));
-    const trail = Math.min(Math.abs(x * 0.62 + z), Math.abs(x * -0.9 + z));
-    if (Math.hypot(x, z) < ARENA_RADIUS && trail < 1.8) color.set(rng.chance(0.5) ? 0xc9ab6a : 0xbf9f5f);
-    if (Math.hypot(x - 36, z - 40) < 9.5) color.set(0xd8c98a);
+    if (trailDistance(x, z) < 1.7) color.set(rng.chance(0.5) ? 0xc9ab6a : 0xbf9f5f);
+    if (Math.hypot(x - POND.x, z - POND.z) < 9.5) color.set(0xd8c98a);
     if (Math.hypot(x, z) > ARENA_RADIUS + 4) color.lerp(new THREE.Color(0x3f8a45), 0.6);
     color.multiplyScalar(1 + y * 0.03);
     for (let v = 0; v < 3; v++) color.toArray(colors, (i + v) * 3);
@@ -108,7 +120,7 @@ export function buildForest(world: World): THREE.Group {
 
   // Scenery outside the playable area closes the horizon with dense woods.
   const rng = new Rng(99);
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 400; i++) {
     const a = rng.range(0, Math.PI * 2);
     const r = ARENA_RADIUS + 3 + rng.next() ** 0.8 * 36;
     put({ kind: rng.chance(0.7) ? 'pine' : 'oak', x: Math.cos(a) * r, z: Math.sin(a) * r, angle: a * 7, scale: rng.range(1.1, 1.9) });
@@ -138,29 +150,55 @@ export function buildForest(world: World): THREE.Group {
     while (out.length < count) {
       const x = rng.range(-ARENA_RADIUS, ARENA_RADIUS);
       const z = rng.range(-ARENA_RADIUS, ARENA_RADIUS);
-      if (Math.hypot(x - 36, z - 40) < 10) continue;
+      if (Math.hypot(x - POND.x, z - POND.z) < 10) continue;
       out.push(place(x, world.height(x, z) - 0.03, z, rng.range(0, 6), rng.range(min, max)));
     }
     return out;
   };
   const plants = retroMaterial();
-  group.add(instances(tuft.build(), plants, scatter(1500, 0.8, 1.7)));
-  group.add(instances(flower(0xfff4f0), plants, scatter(160, 0.8, 1.3)));
-  group.add(instances(flower(0xff9ec4), plants, scatter(130, 0.8, 1.3)));
-  group.add(instances(flower(0x9db8ff), plants, scatter(110, 0.8, 1.3)));
+  group.add(instances(tuft.build(), plants, scatter(2500, 0.8, 1.7)));
+  group.add(instances(flower(0xfff4f0), plants, scatter(270, 0.8, 1.3)));
+  group.add(instances(flower(0xff9ec4), plants, scatter(220, 0.8, 1.3)));
+  group.add(instances(flower(0x9db8ff), plants, scatter(190, 0.8, 1.3)));
   const ring = Array.from({ length: 14 }, (_, i) => {
     const a = (i / 14) * Math.PI * 2;
-    const x = -36 + Math.cos(a) * 8.6;
-    const z = 38 + Math.sin(a) * 8.6;
+    const x = RING.x + Math.cos(a) * 8.6;
+    const z = RING.z + Math.sin(a) * 8.6;
     return place(x, world.height(x, z), z, a, 1.2 + (i % 3) * 0.5);
   });
-  group.add(instances(mushroom, plants, [...ring, ...scatter(40, 0.5, 1)]));
+  group.add(instances(mushroom, plants, [...ring, ...scatter(65, 0.5, 1)]));
+
+  const sunflower = new Sculpture()
+    .tube(0.07, 0.09, 2.2, 4, 0x4f9d35, { at: [0, 1.1, 0] })
+    .box(0.6, 0.05, 0.25, 0x6dbb45, { at: [0.3, 0.9, 0], rotate: [0, 0, 0.5] })
+    .tube(0.62, 0.62, 0.1, 9, 0xffcf3f, { at: [0, 2.3, 0.1], rotate: [1.2, 0, 0] })
+    .tube(0.32, 0.32, 0.16, 8, 0x6b4224, { at: [0, 2.31, 0.13], rotate: [1.2, 0, 0] })
+    .build();
+  const rows: THREE.Matrix4[] = [];
+  for (let i = 0; i < 90; i++) {
+    const a = i * 2.4;
+    const r = 3.4 + (i / 90) * 8;
+    const x = SUNFLOWERS.x + Math.cos(a) * r;
+    const z = SUNFLOWERS.z + Math.sin(a) * r;
+    if (trailDistance(x, z) > 2) rows.push(place(x, world.height(x, z) - 0.05, z, -Math.PI / 2 + rng.range(-0.3, 0.3), rng.range(0.8, 1.25)));
+  }
+  group.add(instances(sunflower, retroMaterial({ fadeNear: 7 }), rows));
+
+  const flag = new Sculpture()
+    .tube(0.08, 0.08, 6, 4, 0x8a6a44, { at: [0, 3, 0] })
+    .box(1.9, 1.1, 0.06, 0xff5a4e, { at: [1, 5.3, 0] })
+    .ball(0.24, 0xfff6dc, { at: [1, 5.2, 0], scale: [1.2, 1, 0.4] }, 0)
+    .ball(0.1, 0xfff6dc, { at: [0.75, 5.5, 0], scale: [1, 1, 0.6] }, 0)
+    .ball(0.1, 0xfff6dc, { at: [1, 5.6, 0], scale: [1, 1, 0.6] }, 0)
+    .ball(0.1, 0xfff6dc, { at: [1.25, 5.5, 0], scale: [1, 1, 0.6] }, 0)
+    .build();
+  group.add(instances(flag, plants, [place(FORT.x, world.height(FORT.x, FORT.z + 6.5) + 1.5, FORT.z + 6.5, 0, 1.2)]));
 
   const pond = new THREE.Mesh(
     new THREE.CircleGeometry(8.6, 14).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x58b9d6, transparent: true, opacity: 0.85 }),
   );
-  pond.position.set(36, -0.88, 40);
+  pond.position.set(POND.x, -0.88, POND.z);
   group.add(pond);
 
   const cloud = new Sculpture()
@@ -175,7 +213,7 @@ export function buildForest(world: World): THREE.Group {
       sky,
       Array.from({ length: 16 }, (_, i) => {
         const a = (i / 16) * Math.PI * 2 + rng.range(-0.1, 0.1);
-        return place(Math.cos(a) * 165, rng.range(48, 82), Math.sin(a) * 165, -a + Math.PI / 2, rng.range(0.9, 1.7));
+        return place(Math.cos(a) * 185, rng.range(50, 86), Math.sin(a) * 185, -a + Math.PI / 2, rng.range(0.9, 1.7));
       }),
     ),
   );

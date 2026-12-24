@@ -6,7 +6,9 @@ export type EvolutionId = 'tornado' | 'fortune' | 'meteors';
 export type PassiveId = 'catnip' | 'paws' | 'zoomies' | 'whiskers' | 'hiss' | 'tuna' | 'post' | 'bell' | 'springs' | 'copycat';
 export type InstantId = 'snack' | 'boo' | 'shiny';
 export type UpgradeId = WeaponId | EvolutionId | PassiveId | InstantId;
-export type EnemyId = 'rat';
+export type EnemyId = 'rat' | 'bunny' | 'toadstool' | 'bear' | 'vacuum';
+/** What an enemy is busy with. Every dangerous move is announced by a `windup`. */
+export type EnemyAct = 'walk' | 'windup' | 'charge' | 'suck' | 'rest';
 
 /** One player's intent for one simulation step. Movement is already in world space. */
 export interface PlayerInput {
@@ -116,8 +118,37 @@ export interface Enemy {
   slowed: number;
   /** Discovery that called this enemy, or 0. */
   pack: number;
+  act: EnemyAct;
+  /** Seconds left of the current act, or until the next attack while walking. */
+  timer: number;
+  /** The boss's announced attack, how many it has made, and charges still to come. */
+  next: 'charge' | 'dust' | 'suck';
+  moves: number;
+  repeats: number;
   dead: boolean;
 }
+
+export type HazardKind = 'spore' | 'stomp' | 'dust';
+
+/** A marked circle on the ground that hurts players when its time is up. */
+export interface Hazard {
+  kind: HazardKind;
+  /** Enemy that made it. */
+  source: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Where the thing that lands there comes from. */
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  radius: number;
+  damage: number;
+  age: number;
+  total: number;
+}
+
+export type WaveMoment = 'bunnies' | 'toadstools' | 'bears' | 'stampede' | 'siege' | 'boss-soon' | 'boss';
 
 /** How a shot travels. */
 export type ShotMotion =
@@ -189,6 +220,8 @@ export type RunEvent =
   | { type: 'downed'; player: number }
   | { type: 'revived'; player: number }
   | { type: 'blast'; source: UpgradeId; player: number; x: number; y: number; z: number; reach: number }
+  | { type: 'wave'; what: WaveMoment }
+  | { type: 'burst'; kind: HazardKind; x: number; y: number; z: number; reach: number }
   | { type: 'levelup'; level: number }
   | { type: 'evolved'; player: number; id: EvolutionId }
   | { type: 'discovery'; what: DiscoveryMoment; player: number; x: number; y: number; z: number }

@@ -7,6 +7,7 @@ import { CreatureRenderer } from './creatures.ts';
 import { DiscoveryRenderer } from './discoveries.ts';
 import { Effects } from './effects.ts';
 import { buildForest, SKY_COLOR } from './forest.ts';
+import { HazardRenderer } from './hazards.ts';
 import { Sculpture, snapResolution } from './retro.ts';
 import { ShotRenderer } from './shots.ts';
 
@@ -38,6 +39,7 @@ export class GameRenderer {
   private readonly shadows: THREE.InstancedMesh;
   private readonly world = createWorld();
   private readonly discoveries = new DiscoveryRenderer(this.world);
+  private readonly hazards = new HazardRenderer(this.world);
   private readonly dummy = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private cats: CatModel[] = [];
@@ -53,7 +55,7 @@ export class GameRenderer {
     this.scene.add(new THREE.HemisphereLight(0xe8f6ff, 0x7f9a4a, 2.1));
     const sun = new THREE.DirectionalLight(0xfff0c9, 2.3);
     sun.position.set(30, 50, 18);
-    this.scene.add(sun, buildForest(this.world), this.creatures.group, this.shots.group, this.discoveries.group, this.effects.group);
+    this.scene.add(sun, buildForest(this.world), this.creatures.group, this.shots.group, this.hazards.group, this.discoveries.group, this.effects.group);
 
     const gem = new Sculpture()
       .cone(0.2, 0.3, 4, 0xffffff, { at: [0, 0.15, 0] })
@@ -98,6 +100,7 @@ export class GameRenderer {
     this.time += dt;
     this.creatures.update(run.enemies, alpha);
     this.shots.update(run.shots, alpha, this.time);
+    this.hazards.update(run.hazards, run.enemies, this.time);
     this.discoveries.update(run.discoveries.list, this.time);
     this.drawGems(run.gems);
     let shadow = 0;
@@ -122,6 +125,7 @@ export class GameRenderer {
     this.time += dt;
     this.creatures.update([], 1);
     this.shots.update([], 1, this.time);
+    this.hazards.update([], [], this.time);
     this.discoveries.update([], this.time);
     this.drawGems([]);
     const y = this.world.height(0, 0);
@@ -151,7 +155,7 @@ export class GameRenderer {
   }
 
   private camera(index: number): THREE.PerspectiveCamera {
-    return (this.cameras[index] ??= new THREE.PerspectiveCamera(62, 1, 0.3, 230));
+    return (this.cameras[index] ??= new THREE.PerspectiveCamera(62, 1, 0.3, 320));
   }
 
   private follow(index: number, view: ViewAngles, dt: number): THREE.PerspectiveCamera {

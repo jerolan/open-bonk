@@ -24,7 +24,7 @@ const ART: Record<UpgradeId, string[]> = {
   hairball: ['....b..b..', '.b.bbbb...', '..bboobb.b', 'bbobbbobb.', '.bobbbbob.', '..bbobobbb', '.b.bbbb...', '..........', '.llldllll.', 'lllllldlll'],
   tornado: ['sssssssss.', '.wwwwwwwss', '.ssssssso.', '..wwwwww..', 'o.sssss...', '...wwww...', '...sss.o..', '....ww....', '.o..ss....', '.....w....'],
   fortune: ['.r......r.', '.rr....rr.', '.rrrrrrrr.', 'rrkrrrrkrr', 'rrrrkkrrrr', '.rrrrrrrr.', '..gggggg..', '.ggkkkkgg.', '.gggkkggg.', '..gggggg..'],
-  meteors: ['.......o.g', '..o...or.o', '.....org..', '...rrrro..', '..rkkrr...', '.rkkkkr...', '.rkkkkr..o', '.rrkkrr...', '..rrrr..o.', 'o.........'],
+  meteors: ['.......s.w', '..s...sv.s', '.....svw..', '...vvvvs..', '..vkkvv...', '.vkkkkv...', '.vkkkkv..s', '.vvkkvv...', '..vvvv..s.', 's.........'],
   tuna: ['..........', '..wwwwww..', '.wsssssww.', 'wssskssssw', '.wwwwwwww.', 'srrrrrrrrs', 'srwwrwwrrs', 'srrrrrrrrs', '.ssssssss.', '..........'],
   post: ['.bbbbbbbb.', '..bbbbbb..', '...owoo...', '...oowo...', '...owoo...', '...oowo...', '...owoo...', '...oooo...', '.bbbbbbbb.', 'bbbbbbbbbb'],
   bell: ['..rrrrrr..', '....gg....', '...gwgg...', '..gwgggg..', '..gwgggg..', '..gggggg..', '.gggggggg.', '.kkkkkkkk.', '....oo....', '..........'],

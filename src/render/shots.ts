@@ -59,11 +59,14 @@ const SHAPES: Partial<Record<ShotLook, Shape>> = {
   puddle: {
     size: 1,
     toScale: true,
-    lift: -0.72,
+    lift: -0.76,
     spin: 0,
+    // Several overlap in a long fight; the ground and its warnings must show through.
+    sheer: 0.5,
+    glow: 0x101a00,
     build: () => {
-      const goo = new Sculpture().tube(0.96, 1, 0.1, 11, 0x9ccf3a);
-      for (const [x, z, r] of [[0.4, 0.2, 0.2], [-0.45, 0.3, 0.15], [0.05, -0.5, 0.24], [-0.3, -0.15, 0.12]]) goo.ball(r, 0xd3f06a, { at: [x, 0.05, z], scale: [1, 0.5, 1] }, 0);
+      const goo = new Sculpture().tube(0.96, 1, 0.05, 11, 0x7fae34);
+      for (const [x, z, r] of [[0.4, 0.2, 0.2], [-0.45, 0.3, 0.15], [0.05, -0.5, 0.24], [-0.3, -0.15, 0.12]]) goo.ball(r * 0.7, 0xb4d95a, { at: [x, 0.02, z], scale: [1, 0.35, 1] }, 0);
       return goo;
     },
   },
@@ -91,10 +94,11 @@ const SHAPES: Partial<Record<ShotLook, Shape>> = {
   meteors: {
     size: 1.7,
     tumble: true,
-    glow: 0x803010,
+    glow: 0x1c2c90,
     build: () => {
-      const rock = new Sculpture().ball(0.42, 0xff7a2e, {}, 0);
-      for (const [x, y, z] of [[0.25, 0.2, 0.1], [-0.2, -0.1, 0.28], [0, 0.1, -0.32]]) rock.ball(0.22, 0x5a3030, { at: [x, y, z] }, 0);
+      const rock = new Sculpture().ball(0.42, 0x6a8bff, {}, 0);
+      // Not red or orange: those colors on the ground always mean an enemy attack.
+      for (const [x, y, z] of [[0.25, 0.2, 0.1], [-0.2, -0.1, 0.28], [0, 0.1, -0.32]]) rock.ball(0.22, 0x2e2f6e, { at: [x, y, z] }, 0);
       return rock;
     },
   },

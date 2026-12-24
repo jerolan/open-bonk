@@ -7,11 +7,11 @@ import { PlayerSlots } from './input/slots.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
 import { Run } from './sim/run.ts';
-import { STEP, type CharacterId, type PlayerInput, type UpgradeId } from './sim/types.ts';
+import { STEP, type CharacterId, type PlayerInput, type EnemyId, type HazardKind, type UpgradeId } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
 import { LevelUpLayer } from './ui/levelup.ts';
 import { MenuLayer } from './ui/menu.ts';
-import { characterScreen, lobbyScreen, pauseScreen, resultScreen, titleScreen } from './ui/screens.ts';
+import { characterScreen, lobbyScreen, pauseScreen, resultScreen, titleScreen, victoryScreen } from './ui/screens.ts';
 
 type Screen = 'title' | 'character' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
 
@@ -233,6 +233,21 @@ function showResult(finished: Run): void {
   menu.show(resultScreen(finished), (action) => (action === 'restart' ? startRun() : showTitle()), { guardMs: 600 });
 }
 
+function showVictory(finished: Run): void {
+  screen = 'result';
+  keyboard.releasePointer();
+  menu.show(
+    victoryScreen(finished),
+    (action) => {
+      if (action === 'restart') return startRun();
+      if (action === 'quit') return showTitle();
+      finished.continueEndless();
+      resume();
+    },
+    { guardMs: 1200 },
+  );
+}
+
 // --- Play -------------------------------------------------------------------
 
 /** Turns stick-space controls into world-space intent and moves the camera. */
@@ -255,7 +270,9 @@ function steer(index: number, c: Controls, dt: number): void {
   }
 }
 
-const BLAST_COLORS: Partial<Record<UpgradeId, number>> = { slam: 0xffd9a0, springs: 0xffd9a0, meteors: 0xff7a2e, hairball: 0xb4e04a };
+const BLAST_COLORS: Partial<Record<UpgradeId, number>> = { slam: 0xffd9a0, springs: 0xffd9a0, meteors: 0x6a8bff, hairball: 0xb4e04a };
+
+const BURST_COLORS: Record<HazardKind, number> = { spore: 0xc46bf0, stomp: 0xb98a56, dust: 0xa39db0 };
 
 function present(active: Run): void {
   for (const e of active.events) {
@@ -268,7 +285,19 @@ function present(active: Run): void {
         renderer.effects.burst(e.x, e.y, e.z, 4, 0xfff1a8, 4, 0.13);
         break;
       case 'kill':
-        renderer.effects.burst(e.x, e.y + 0.7, e.z, 12, ENEMIES[e.enemy].color, 6, 0.24);
+        if (e.enemy === 'vacuum') {
+          for (const color of [0xe8433a, 0xffd23e, 0xc9b48a]) renderer.effects.burst(e.x, e.y + 2, e.z, 70, color, 16, 0.5);
+          active.players.forEach((p) => renderer.addShake(p.id, 0.5));
+        } else renderer.effects.burst(e.x, e.y + 0.7, e.z, e.enemy === 'bear' ? 30 : 12, ENEMIES[e.enemy].color, 6, 0.24);
+        break;
+      case 'wave':
+        hud.warn(e.what);
+        if (e.what === 'boss-soon' || e.what === 'boss') active.players.forEach((p) => renderer.addShake(p.id, 0.4));
+        break;
+      case 'burst':
+        renderer.effects.arc(e.x, e.y + 0.3, e.z, 0, Math.PI * 2, e.reach, BURST_COLORS[e.kind], 0.35, 0.5);
+        renderer.effects.burst(e.x, e.y + 0.3, e.z, e.kind === 'stomp' ? 22 : 10, BURST_COLORS[e.kind], 7, 0.28);
+        for (const p of active.players) if (Math.hypot(p.x - e.x, p.z - e.z) < 12) renderer.addShake(p.id, 0.1);
         break;
       case 'pickup':
         renderer.effects.burst(e.x, e.y, e.z, 3, 0x8ff0ff, 2.5, 0.09);
@@ -339,6 +368,7 @@ function play(active: Run, sampled: Sampled, dt: number): void {
   }
   present(active);
   if (active.phase === 'defeat') showResult(active);
+  if (active.phase === 'victory') showVictory(active);
   if (active.phase === 'levelup') showLevelUp(active);
 }
 
@@ -402,7 +432,12 @@ const diagnostics = {
       level: run.level,
       offers: run.offers.map((o) => ({ picked: o.picked, options: o.options.map((c) => ({ ...c })) })),
       kills: run.kills,
+      endless: run.endless,
+      bossesBeaten: run.waves.bossesBeaten,
+      boss: run.boss && { x: run.boss.x, z: run.boss.z, hp: run.boss.hp, maxHp: run.boss.maxHp, act: run.boss.act, next: run.boss.next },
       enemies: run.enemies.length,
+      crowd: run.enemies.reduce<Partial<Record<EnemyId, number>>>((all, e) => ({ ...all, [e.type]: (all[e.type] ?? 0) + 1 }), {}),
+      hazards: run.hazards.map(({ kind, x, z, radius, age, total }) => ({ kind, x, z, radius, left: total - age })),
       gems: run.gems.length,
       shots: run.shots.length,
       discoveries: run.discoveries.list.map(({ id, kind, x, z, golden, progress, pack, done }) => ({ id, kind, x, z, golden, progress, pack, done })),

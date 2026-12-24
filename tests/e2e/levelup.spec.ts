@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Diagnostics } from '../../src/main.ts';
 import { snapshot, startSolo, until, watchErrors } from './helpers.ts';
 import { connect, hold, installPads, tap } from './pads.ts';
 
@@ -8,13 +9,24 @@ const DOWN = 13;
 test('solo: a Level-up pauses the Run and the chosen card joins the Build', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('?seed=3&speed=4');
+  // A jump and a click mashed at the moment it opens must not choose anything.
+  // They happen inside the page, because a slow machine could deliver them late.
+  await page.evaluate(() => {
+    const { openBonk } = window as unknown as { openBonk: Diagnostics };
+    const mash = () => {
+      if (openBonk.snapshot().screen !== 'levelup') return void requestAnimationFrame(mash);
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true }));
+      document.querySelector<HTMLElement>('[data-pick="0:0"]')!.click();
+      document.body.dataset.mashed = 'yes';
+    };
+    mash();
+  });
   await startSolo(page);
   const offered = await until(page, (s) => s.screen === 'levelup', 120_000);
   const [offer] = offered.run!.offers;
   const dialog = page.getByRole('dialog', { name: 'Level-up, player 1' });
   await expect(dialog.getByRole('button')).toHaveCount(3);
-  // A jump mashed at that moment must not choose anything.
-  await page.keyboard.press('Space');
+  await expect(page.locator('body')).toHaveAttribute('data-mashed', 'yes');
   await page.waitForTimeout(600);
   const waiting = await snapshot(page);
   expect(waiting.screen).toBe('levelup');

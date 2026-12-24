@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
-import { REVIVE_RANGE, Run } from '../../src/sim/run.ts';
-import { IDLE, type PlayerInput } from '../../src/sim/types.ts';
+import { REVIVE_RANGE, type Run } from '../../src/sim/run.ts';
+import { act, newRun, pickAny } from './helpers.ts';
 
-const coop = (seed = 1) => new Run({ seed, players: [{ character: 'taiga' }, { character: 'taiga' }] });
-const act = (input: Partial<PlayerInput> = {}): PlayerInput => ({ ...IDLE, ...input });
+const coop = (seed = 1) => newRun(seed, 'taiga', 'taiga');
 
 /** Lets rats defeat player 2 while player 1 keeps out of reach. */
 function downSecondPlayer(run: Run): void {
@@ -11,6 +10,7 @@ function downSecondPlayer(run: Run): void {
   for (let i = 0; i < 60 * 120 && !second.downed; i++) {
     if (i % 20 === 0) run.spawnEnemy('rat', second.x + 1, second.z);
     first.hp = 100;
+    pickAny(run);
     run.step([act({ moveX: -1 }), act()]);
   }
   expect(second.downed).toBe(true);
@@ -26,7 +26,10 @@ test('two players move and fight independently in one shared world', () => {
   expect(second.x).toBeGreaterThan(from[1] + 5);
   run.spawnEnemy('rat', first.x, first.z + 2);
   run.spawnEnemy('rat', second.x, second.z + 2);
-  for (let i = 0; i < 60 * 5; i++) run.step([act(), act()]);
+  for (let i = 0; i < 60 * 5; i++) {
+    pickAny(run);
+    run.step([act(), act()]);
+  }
   expect(first.kills).toBeGreaterThan(0);
   expect(second.kills).toBeGreaterThan(0);
   expect(run.kills).toBe(first.kills + second.kills);
@@ -44,6 +47,7 @@ test('a Downed player cannot act and is revived by a partner who stays close', (
   for (let i = 0; i < 60 * 60 && second.downed; i++) {
     run.enemies.length = 0;
     first.hp = 100;
+    pickAny(run);
     const dx = second.x - first.x;
     const dz = second.z - first.z;
     const near = Math.hypot(dx, dz) < REVIVE_RANGE - 1;
@@ -56,11 +60,15 @@ test('a Downed player cannot act and is revived by a partner who stays close', (
   expect(second.x).toBeGreaterThan(at[0]);
 });
 
-test('standing still together cannot keep a Run alive forever', () => {
+test('reviving each other while standing still cannot keep a Run alive forever', () => {
   for (const seed of [1, 2, 3]) {
     const run = coop(seed);
     run.players[1].x = run.players[0].x + 1;
-    for (let i = 0; i < 60 * 300 && run.phase === 'active'; i++) run.step([act(), act()]);
+    for (let i = 0; i < 60 * 600 && run.phase !== 'defeat'; i++) {
+      // Without Experience, so revival alone is tested and not the strength of a Build.
+      run.gems.length = 0;
+      run.step([act(), act()]);
+    }
     expect(run.phase).toBe('defeat');
   }
 });
@@ -69,7 +77,10 @@ test('the Run ends only when every player is Downed', () => {
   const run = coop();
   downSecondPlayer(run);
   expect(run.phase).toBe('active');
-  for (let i = 0; i < 60 * 600 && run.phase === 'active'; i++) run.step([act(), act()]);
+  for (let i = 0; i < 60 * 600 && run.phase !== 'defeat'; i++) {
+    pickAny(run);
+    run.step([act(), act()]);
+  }
   expect(run.players.every((p) => p.downed)).toBe(true);
   expect(run.phase).toBe('defeat');
 });

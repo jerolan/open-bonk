@@ -1,12 +1,8 @@
 import { expect, test } from 'vitest';
-import { Run } from '../../src/sim/run.ts';
-import { IDLE, type PlayerInput } from '../../src/sim/types.ts';
+import type { PlayerInput } from '../../src/sim/types.ts';
+import { act as intent, advance, newRun as solo, pickAny } from './helpers.ts';
 
-const solo = (seed = 1) => new Run({ seed, players: [{ character: 'taiga' }] });
-const act = (input: Partial<PlayerInput>): PlayerInput[] => [{ ...IDLE, ...input }];
-const advance = (run: Run, seconds: number, input: Partial<PlayerInput> = {}) => {
-  for (let i = 0; i < Math.round(seconds * 60); i++) run.step(act(input));
-};
+const act = (input: Partial<PlayerInput>) => [intent(input)];
 
 test('Taiga runs across the forest in the requested direction', () => {
   const run = solo();
@@ -75,11 +71,13 @@ test('players cannot walk through trees or leave the arena', () => {
   for (let i = 0; i < 60 * 30; i++) {
     const p = run.players[0];
     p.hp = 100;
+    pickAny(run);
     run.step(act({ moveX: tree.x - p.x, moveZ: tree.z - p.z }));
     expect(Math.hypot(p.x - tree.x, p.z - tree.z)).toBeGreaterThan(tree.radius);
   }
   for (let i = 0; i < 60 * 30; i++) {
     run.players[0].hp = 100;
+    pickAny(run);
     run.step(act({ moveX: 1, moveZ: 0.2 }));
   }
   expect(Math.hypot(run.players[0].x, run.players[0].z)).toBeLessThan(run.world.radius);

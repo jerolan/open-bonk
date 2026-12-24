@@ -11,11 +11,13 @@ import {
   type Player,
   type PlayerInput,
   type RunEvent,
-  type WeaponState,
+  type UpgradeId,
 } from './types.ts';
+import { createWeapon, deriveStats, experienceFor, grant, passiveLevel, rollOffer, type LevelUpOffer } from './upgrades.ts';
+import { useWeapon } from './weapons.ts';
 import { createWorld, type World } from './world.ts';
 
-export type RunPhase = 'active' | 'defeat';
+export type RunPhase = 'active' | 'levelup' | 'defeat';
 
 export interface RunOptions {
   seed: number;
@@ -27,7 +29,6 @@ const JUMP_SPEED = 10.5;
 const PLAYER_RADIUS = 0.5;
 const DODGE_TIME = 0.26;
 const DODGE_SPEED = 19;
-const DODGE_COOLDOWN = 1.3;
 /** How close a partner must stay to revive a Downed player. */
 export const REVIVE_RANGE = 3;
 /** Seconds for the first revival; the second takes twice as long, and so on. */
@@ -49,11 +50,18 @@ export class Run {
   readonly events: RunEvent[] = [];
   phase: RunPhase = 'active';
   time = 0;
+  /** All Experience collected in this Run. */
   xp = 0;
+  level = 1;
+  /** Experience toward the next level, shared by every player. */
+  progress = 0;
+  /** One offer per player while the phase is `levelup`. */
+  offers: LevelUpOffer[] = [];
   kills = 0;
 
   private readonly spawnRng: Rng;
   private readonly combatRng: Rng;
+  private readonly upgradeRngs: Rng[];
   private readonly grid = new SpatialGrid<Enemy>();
   private nextEnemyId = 1;
   /** Starts with a couple of rats so the first fight arrives within seconds. */
@@ -63,6 +71,7 @@ export class Run {
     this.seed = options.seed;
     this.spawnRng = Rng.stream(options.seed, 'spawn');
     this.combatRng = Rng.stream(options.seed, 'combat');
+    this.upgradeRngs = options.players.map((_, i) => Rng.stream(options.seed, `upgrades${i}`));
     this.players = options.players.map((p, i) => this.createPlayer(i, p.character, options.players.length));
   }
 
@@ -74,16 +83,64 @@ export class Run {
     for (const p of this.players) this.movePlayer(p, inputs[p.id] ?? IDLE);
     this.reviveDowned();
     this.moveEnemies();
-    for (const p of this.players) if (!p.downed) this.useWeapons(p);
+    for (const p of this.players) if (!p.downed) for (const w of p.weapons) useWeapon(this, p, w);
     this.moveGems();
     this.sweepDead();
     if (this.players.every((p) => p.downed)) this.phase = 'defeat';
+    else this.offerLevelUp();
+  }
+
+  private get minutes(): number {
+    return this.time / 60;
+  }
+
+  /** Enemies harden with time, never with the players' power, so a strong Build stays strong. */
+  private get toughness(): number {
+    return 1 + this.minutes * 0.3 + this.minutes ** 2 * 0.04;
+  }
+
+  get experienceNeeded(): number {
+    return experienceFor(this.level);
+  }
+
+  /** Takes one of the offered Upgrades. Returns false when that player has nothing to choose. */
+  choose(player: number, index: number): boolean {
+    const offer = this.offers[player];
+    if (this.phase !== 'levelup' || !offer || offer.picked >= 0 || !offer.options[index]) return false;
+    offer.picked = index;
+    const p = this.players[player];
+    const { id } = offer.options[index];
+    grant(p, id);
+    this.useInstant(p, id);
+    if (this.offers.some((o) => o.picked < 0)) return true;
+    this.offers = [];
+    this.phase = 'active';
+    // A moment to find your bearings after the pause.
+    for (const each of this.players) each.invulnerable = Math.max(each.invulnerable, 0.6);
+    this.offerLevelUp();
+    return true;
+  }
+
+  private offerLevelUp(): void {
+    if (this.progress < this.experienceNeeded) return;
+    this.progress -= this.experienceNeeded;
+    this.level++;
+    this.phase = 'levelup';
+    this.offers = this.players.map((p, i) => rollOffer(p, this.upgradeRngs[i]));
+    this.events.push({ type: 'levelup', level: this.level });
+  }
+
+  private useInstant(p: Player, id: UpgradeId): void {
+    if (id === 'snack' && !p.downed) p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.maxHp / 2);
+    if (id === 'boo') this.blast(p, 14, 10, 40);
+    if (id === 'shiny') for (const g of this.gems) g.target = p.id;
   }
 
   /** Adds an enemy at a position. The spawner uses this; scenarios may too. */
   spawnEnemy(type: EnemyId, x: number, z: number): Enemy {
     const def = ENEMIES[type];
     const y = this.world.height(x, z);
+    const hp = def.hp * this.toughness;
     const enemy: Enemy = {
       id: this.nextEnemyId++,
       type,
@@ -96,8 +153,8 @@ export class Run {
       kx: 0,
       kz: 0,
       facing: 0,
-      hp: def.hp,
-      maxHp: def.hp,
+      hp,
+      maxHp: hp,
       radius: def.radius,
       scale: 1,
       flash: 0,
@@ -132,13 +189,15 @@ export class Run {
       dodgeCooldown: 0,
       dodgeX: 0,
       dodgeZ: 0,
+      dodgeHits: new Set(),
       hp: def.stats.maxHp,
       invulnerable: 0,
       downed: false,
       revival: 0,
       downs: 0,
-      stats: { ...def.stats },
-      weapons: [{ id: def.startingItem, level: 1, cooldown: 0.6 }],
+      stats: deriveStats({ character, passives: {} }),
+      weapons: [createWeapon(def.startingItem)],
+      passives: {},
       kills: 0,
       damageDealt: 0,
     };
@@ -167,7 +226,8 @@ export class Run {
       if (p.moving) p.facing = Math.atan2(mx, mz);
       if (input.dodge && p.dodgeCooldown === 0) {
         p.dodgeTime = DODGE_TIME;
-        p.dodgeCooldown = DODGE_COOLDOWN;
+        p.dodgeCooldown = p.stats.dodgeCooldown;
+        p.dodgeHits.clear();
         p.dodgeX = Math.sin(p.facing);
         p.dodgeZ = Math.cos(p.facing);
         p.invulnerable = Math.max(p.invulnerable, DODGE_TIME + 0.1);
@@ -187,6 +247,7 @@ export class Run {
     if (p.dodgeTime > 0) {
       p.x += p.dodgeX * DODGE_SPEED * STEP;
       p.z += p.dodgeZ * DODGE_SPEED * STEP;
+      this.bonkWithDodge(p);
     } else {
       p.x += mx * p.stats.speed * STEP;
       p.z += mz * p.stats.speed * STEP;
@@ -202,6 +263,16 @@ export class Run {
     } else {
       p.grounded = false;
     }
+  }
+
+  private bonkWithDodge(p: Player): void {
+    const level = passiveLevel(p, 'zoomies');
+    if (!level || p.downed) return;
+    this.enemiesNear(p.x, p.z, 1.4, (e, dx, dz, d) => {
+      if (p.dodgeHits.has(e.id)) return;
+      p.dodgeHits.add(e.id);
+      this.hurtEnemy(e, (8 + 12 * level) * p.stats.damage, p, dx / d, dz / d, 14);
+    });
   }
 
   /** Keeps a player in bounds and out of solid obstacles; returns the floor height. */
@@ -268,6 +339,7 @@ export class Run {
 
   private moveEnemies(): void {
     for (const e of this.enemies) {
+      if (e.dead) continue;
       e.prevX = e.x;
       e.prevY = e.y;
       e.prevZ = e.z;
@@ -288,7 +360,7 @@ export class Run {
         // Jumping over an enemy is a legitimate way to avoid it.
         if (e.attack === 0 && d < e.radius + PLAYER_RADIUS + 0.15 && target.y - e.y < 1.3) {
           e.attack = 1.1;
-          this.hurtPlayer(target, def.damage);
+          this.hurtPlayer(target, def.damage * (1 + 0.1 * this.minutes));
         }
       }
       e.x += e.kx * STEP;
@@ -328,32 +400,18 @@ export class Run {
 
   // --- Combat -------------------------------------------------------------
 
-  private useWeapons(p: Player): void {
-    for (const w of p.weapons) {
-      w.cooldown -= STEP;
-      if (w.cooldown <= 0 && this.slash(p, w)) w.cooldown = 0.85 * p.stats.cooldown;
-    }
-  }
-
-  private slash(p: Player, _w: WeaponState): boolean {
-    const reach = 3.4 * p.stats.area;
-    const target = this.nearestEnemy(p.x, p.z, reach + 0.6);
-    if (!target) return false;
-    const angle = Math.atan2(target.x - p.x, target.z - p.z);
-    const arc = Math.PI * 0.75;
-    this.grid.near(p.x, p.z, reach + 2, (e) => {
-      const dx = e.x - p.x;
-      const dz = e.z - p.z;
-      const d = Math.hypot(dx, dz);
-      if (d > reach + e.radius) return;
-      const turn = Math.atan2(Math.sin(Math.atan2(dx, dz) - angle), Math.cos(Math.atan2(dx, dz) - angle));
-      if (Math.abs(turn) <= arc / 2) this.hurtEnemy(e, 12 * p.stats.damage, p, dx / (d || 1), dz / (d || 1), 7);
+  /** Visits living enemies whose body touches the circle, with the offset from its center. */
+  enemiesNear(x: number, z: number, radius: number, visit: (e: Enemy, dx: number, dz: number, distance: number) => void): void {
+    this.grid.near(x, z, radius + 2, (e) => {
+      if (e.dead) return;
+      const dx = e.x - x;
+      const dz = e.z - z;
+      const d = Math.hypot(dx, dz) || 0.001;
+      if (d <= radius + e.radius) visit(e, dx, dz, d);
     });
-    this.events.push({ type: 'slash', player: p.id, x: p.x, y: p.y + 0.7, z: p.z, angle, arc, reach });
-    return true;
   }
 
-  private nearestEnemy(x: number, z: number, range: number): Enemy | undefined {
+  nearestEnemy(x: number, z: number, range: number): Enemy | undefined {
     let best: Enemy | undefined;
     let bestD = range;
     this.grid.near(x, z, range + 2, (e) => {
@@ -367,7 +425,7 @@ export class Run {
     return best;
   }
 
-  private hurtEnemy(e: Enemy, base: number, p: Player, kx: number, kz: number, knock: number): void {
+  hurtEnemy(e: Enemy, base: number, p: Player, kx: number, kz: number, knock: number): void {
     if (e.dead) return;
     const crit = this.combatRng.chance(p.stats.critChance);
     const amount = base * (crit ? 2 : 1);
@@ -382,7 +440,7 @@ export class Run {
     p.kills++;
     this.kills++;
     this.events.push({ type: 'kill', x: e.x, y: e.y, z: e.z, enemy: e.type });
-    this.dropGem(e.x, e.z, ENEMIES[e.type].xp);
+    this.dropExperience(e.x, e.z, ENEMIES[e.type].xp);
   }
 
   private hurtPlayer(p: Player, amount: number): void {
@@ -390,11 +448,20 @@ export class Run {
     p.hp = Math.max(0, p.hp - amount);
     p.invulnerable = 0.7;
     this.events.push({ type: 'hurt', player: p.id, amount });
+    const hiss = passiveLevel(p, 'hiss');
+    if (hiss) this.blast(p, 3.5 + hiss * 1.5, 10 * hiss, 24);
     if (p.hp === 0) {
       p.downed = true;
       p.downs++;
       this.events.push({ type: 'downed', player: p.id });
     }
+  }
+
+  /** Pushes and hurts everything around a player. */
+  private blast(p: Player, radius: number, damage: number, knock: number): void {
+    const reach = radius * p.stats.area;
+    this.enemiesNear(p.x, p.z, reach, (e, dx, dz, d) => this.hurtEnemy(e, damage * p.stats.damage, p, dx / d, dz / d, knock));
+    this.events.push({ type: 'blast', player: p.id, x: p.x, y: p.y + 0.5, z: p.z, reach });
   }
 
   private sweepDead(): void {
@@ -405,7 +472,8 @@ export class Run {
 
   // --- Experience ---------------------------------------------------------
 
-  private dropGem(x: number, z: number, value: number): void {
+  /** Leaves a pickup on the ground. Enemies use this; scenarios may too. */
+  dropExperience(x: number, z: number, value: number): void {
     if (this.gems.length >= MAX_GEMS) {
       this.gems[this.combatRng.int(this.gems.length)].value += value;
       return;
@@ -433,6 +501,7 @@ export class Run {
         if (d <= move + 0.4) {
           taken = true;
           this.xp += g.value;
+          this.progress += g.value;
           this.events.push({ type: 'pickup', player: p.id, x: g.x, y: g.y, z: g.z });
         } else {
           g.x += (dx / d) * move;
@@ -448,8 +517,7 @@ export class Run {
   // --- Spawning -----------------------------------------------------------
 
   private spawnWave(): void {
-    const minutes = this.time / 60;
-    this.spawnBudget += (0.4 + minutes * 0.8) * (this.players.length > 1 ? 1.6 : 1) * STEP;
+    this.spawnBudget += (0.4 + this.minutes * 0.8) * (this.players.length > 1 ? 1.6 : 1) * STEP;
     while (this.spawnBudget >= 1) {
       this.spawnBudget -= 1;
       if (this.enemies.length >= MAX_ENEMIES) continue;

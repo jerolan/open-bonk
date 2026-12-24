@@ -9,10 +9,11 @@ import { ENEMIES } from './sim/content.ts';
 import { Run } from './sim/run.ts';
 import { STEP, type PlayerInput } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
+import { LevelUpLayer } from './ui/levelup.ts';
 import { MenuLayer } from './ui/menu.ts';
 import { lobbyScreen, pauseScreen, resultScreen, titleScreen } from './ui/screens.ts';
 
-type Screen = 'title' | 'lobby' | 'playing' | 'paused' | 'result';
+type Screen = 'title' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
 
 const params = new URLSearchParams(location.search);
 /** Reproducible layouts for testing: `?seed=7`. */
@@ -24,7 +25,9 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new GameRenderer(canvas);
 const keyboard = new KeyboardMouse(canvas);
 const devices = new Devices(keyboard, () => navigator.getGamepads?.() ?? []);
-const menu = new MenuLayer(document.querySelector('#overlay')!);
+const overlay = document.querySelector<HTMLElement>('#overlay')!;
+const menu = new MenuLayer(overlay);
+const levelUp = new LevelUpLayer(overlay, chooseUpgrade);
 const hud = new Hud(document.querySelector('#hud')!);
 const frames = new FrameStats();
 
@@ -101,6 +104,7 @@ function startRun(): void {
 }
 
 function resume(): void {
+  if (run?.phase === 'levelup') return showLevelUp(run);
   screen = 'playing';
   menu.close();
   keyboard.release();
@@ -112,7 +116,7 @@ function captureMouse(): void {
 }
 
 function pause(focus?: string): void {
-  if (screen !== 'playing' && screen !== 'paused') return;
+  if (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused') return;
   screen = 'paused';
   keyboard.releasePointer();
   menu.show(
@@ -144,6 +148,41 @@ function updatePause(sampled: Sampled): void {
   const controls = merge([slots.owned(sampled), sampled.get(KEYBOARD)!]);
   if (controls.menu || controls.back) resume();
   else menu.navigate(controls);
+}
+
+function showLevelUp(active: Run): void {
+  screen = 'levelup';
+  keyboard.releasePointer();
+  levelUp.open(active, slots);
+}
+
+function chooseUpgrade(player: number, index: number): void {
+  if (screen !== 'levelup' || !run) return;
+  const { level } = run;
+  if (!run.choose(player, index)) return;
+  if (run.phase === 'active') {
+    screen = 'playing';
+    menu.close();
+    captureMouse();
+  } else if (run.level > level) {
+    showLevelUp(run);
+  } else {
+    levelUp.refresh();
+  }
+}
+
+function updateLevelUp(active: Run, sampled: Sampled): void {
+  if (slots.dropMissing(sampled)) return pause();
+  if (claimLostSlots(sampled)) return levelUp.refresh();
+  slots.followActiveDevice(sampled);
+  if (slots.owned(sampled).menu || sampled.get(KEYBOARD)!.menu) return pause();
+  const alone = active.players.length === 1;
+  const controls = active.players.map((_, i) => (alone ? merge(sampled.values()) : slots.controls(i, sampled)));
+  const { level } = active;
+  controls.forEach((c, i) => {
+    // Each press answers the offer the player was looking at, never the next one.
+    if (active.level === level) levelUp.navigate(i, c);
+  });
 }
 
 function showResult(finished: Run): void {
@@ -204,6 +243,12 @@ function present(active: Run): void {
         renderer.effects.burst(p.x, p.y + 0.6, p.z, 24, PLAYER_COLORS[e.player], 7, 0.24);
         break;
       }
+      case 'blast':
+        renderer.effects.arc(e.x, e.y, e.z, 0, Math.PI * 2, e.reach, 0xff9bd0, 0.4, 0.35);
+        break;
+      case 'levelup':
+        for (const p of active.players) renderer.effects.burst(p.x, p.y + 1, p.z, 26, 0xffcf3f, 8, 0.2);
+        break;
       case 'jump':
       case 'downed':
         break;
@@ -219,13 +264,14 @@ function play(active: Run, sampled: Sampled, dt: number): void {
   if (slots.owned(sampled).menu || sampled.get(KEYBOARD)!.menu) return pause();
   active.players.forEach((_, i) => steer(i, slots.controls(i, sampled), dt));
   accumulator = Math.min(accumulator + dt * speed, STEP * 6 * speed);
-  while (accumulator >= STEP) {
+  while (accumulator >= STEP && active.phase === 'active') {
     accumulator -= STEP;
     active.step(latched);
     for (const input of latched) input.jump = input.dodge = false;
   }
   present(active);
   if (active.phase === 'defeat') showResult(active);
+  if (active.phase === 'levelup') showLevelUp(active);
 }
 
 document.addEventListener('pointerlockchange', () => {
@@ -253,12 +299,13 @@ function frame(now: number): void {
   const started = performance.now();
   const sampled = devices.sample(dt);
   if (screen === 'playing' && run) play(run, sampled, dt);
+  else if (screen === 'levelup' && run) updateLevelUp(run, sampled);
   else if (screen === 'paused') updatePause(sampled);
   else if (screen === 'lobby') updateLobby(sampled);
   else menu.navigate(merge(sampled.values()));
   if (run) {
     hud.update(run, views, dt);
-    renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' ? 0 : dt);
+    renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);
   } else {
     renderer.renderShowcase(dt);
   }
@@ -280,10 +327,24 @@ const diagnostics = {
       phase: run.phase,
       time: run.time,
       xp: run.xp,
+      level: run.level,
+      offers: run.offers.map((o) => ({ picked: o.picked, options: o.options.map((c) => ({ ...c })) })),
       kills: run.kills,
       enemies: run.enemies.length,
       gems: run.gems.length,
-      players: run.players.map(({ x, y, z, hp, downed, revival, grounded, dodgeTime, character }) => ({ x, y, z, hp, downed, revival, grounded, dodgeTime, character })),
+      players: run.players.map((p) => ({
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        hp: p.hp,
+        downed: p.downed,
+        revival: p.revival,
+        grounded: p.grounded,
+        dodgeTime: p.dodgeTime,
+        character: p.character,
+        weapons: p.weapons.map(({ id, level }) => ({ id, level })),
+        passives: { ...p.passives },
+      })),
     },
   }),
 };

@@ -2,6 +2,9 @@ export const STEP = 1 / 60;
 
 export type CharacterId = 'taiga';
 export type WeaponId = 'claws';
+export type PassiveId = 'catnip' | 'paws' | 'zoomies' | 'whiskers' | 'hiss';
+export type InstantId = 'snack' | 'boo' | 'shiny';
+export type UpgradeId = WeaponId | PassiveId | InstantId;
 export type EnemyId = 'rat';
 
 /** One player's intent for one simulation step. Movement is already in world space. */
@@ -23,12 +26,19 @@ export interface Stats {
   area: number;
   critChance: number;
   pickupRadius: number;
+  /** Seconds between dodges. */
+  dodgeCooldown: number;
 }
 
 export interface WeaponState {
   id: WeaponId;
   level: number;
   cooldown: number;
+  /** Attacks made so far; some levels change every nth one. */
+  swings: number;
+  /** Follow-up hits still to come, and seconds until the next. */
+  echoes: number;
+  echoIn: number;
 }
 
 export interface Player {
@@ -50,6 +60,8 @@ export interface Player {
   dodgeCooldown: number;
   dodgeX: number;
   dodgeZ: number;
+  /** Enemies already bonked by the current dodge. */
+  dodgeHits: Set<number>;
   hp: number;
   invulnerable: number;
   downed: boolean;
@@ -59,6 +71,7 @@ export interface Player {
   downs: number;
   stats: Stats;
   weapons: WeaponState[];
+  passives: Partial<Record<PassiveId, number>>;
   kills: number;
   damageDealt: number;
 }
@@ -107,4 +120,6 @@ export type RunEvent =
   | { type: 'jump'; player: number }
   | { type: 'dodge'; player: number }
   | { type: 'downed'; player: number }
-  | { type: 'revived'; player: number };
+  | { type: 'revived'; player: number }
+  | { type: 'blast'; player: number; x: number; y: number; z: number; reach: number }
+  | { type: 'levelup'; level: number };

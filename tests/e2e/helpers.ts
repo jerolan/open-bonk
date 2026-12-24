@@ -14,6 +14,18 @@ export async function until(page: Page, check: (s: Snapshot) => boolean, timeout
   return last!;
 }
 
+/** Plays to the end without moving, taking the highlighted Upgrade for whoever has not chosen. */
+export async function untilResult(page: Page, confirm: (player: number) => Promise<void>, timeout = 150_000): Promise<Snapshot> {
+  return until(
+    page,
+    (s) => {
+      if (s.screen === 'levelup') s.run!.offers.forEach((o, i) => o.picked < 0 && void confirm(i).catch(() => {}));
+      return s.screen === 'result';
+    },
+    timeout,
+  );
+}
+
 /** Fails the test on any page error or missing asset. */
 export function watchErrors(page: Page): string[] {
   const errors: string[] = [];

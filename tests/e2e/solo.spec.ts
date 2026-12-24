@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { snapshot, until, watchErrors } from './helpers.ts';
+import { snapshot, until, untilResult, watchErrors } from './helpers.ts';
 
 test('a fresh visitor starts a Run, controls Taiga, bonks a rat and earns Experience', async ({ page }) => {
   const errors = watchErrors(page);
@@ -33,7 +33,7 @@ test('defeat and restart reset the Run without reloading or leaking resources', 
   await page.keyboard.press('Enter');
   let baseline: number | undefined;
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const ended = await until(page, (s) => s.screen === 'result', 90_000);
+    const ended = await untilResult(page, () => page.keyboard.press('Enter'));
     expect(ended.runsStarted).toBe(attempt);
     expect(ended.run!.phase).toBe('defeat');
     if (attempt === 1) baseline = ended.resources.geometries;

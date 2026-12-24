@@ -1,7 +1,7 @@
 export const STEP = 1 / 60;
 
-export type CharacterId = 'taiga';
-export type WeaponId = 'claws';
+export type CharacterId = 'cabesita' | 'kobe' | 'taiga' | 'wallenna';
+export type WeaponId = 'claws' | 'jabs' | 'amulet' | 'slam';
 export type PassiveId = 'catnip' | 'paws' | 'zoomies' | 'whiskers' | 'hiss';
 export type InstantId = 'snack' | 'boo' | 'shiny';
 export type UpgradeId = WeaponId | PassiveId | InstantId;
@@ -28,6 +28,8 @@ export interface Stats {
   pickupRadius: number;
   /** Seconds between dodges. */
   dodgeCooldown: number;
+  /** Multiplies critical hits and the chance of finding better loot. */
+  luck: number;
 }
 
 export interface WeaponState {
@@ -100,6 +102,33 @@ export interface Enemy {
   dead: boolean;
 }
 
+/** A flying attack. */
+export interface Shot {
+  weapon: WeaponId;
+  player: number;
+  x: number;
+  y: number;
+  z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
+  vx: number;
+  vz: number;
+  radius: number;
+  damage: number;
+  knock: number;
+  /** Seconds before it disappears. */
+  life: number;
+  /** Enemies it can still hit. */
+  hits: number;
+  /** Seeks the next enemy after each hit. */
+  homing: boolean;
+  /** Damage multiplier applied after each hit. */
+  growth: number;
+  /** Enemies it may not hit again. */
+  struck: Set<number>;
+}
+
 export interface Gem {
   x: number;
   y: number;
@@ -121,5 +150,5 @@ export type RunEvent =
   | { type: 'dodge'; player: number }
   | { type: 'downed'; player: number }
   | { type: 'revived'; player: number }
-  | { type: 'blast'; player: number; x: number; y: number; z: number; reach: number }
+  | { type: 'blast'; source: UpgradeId; player: number; x: number; y: number; z: number; reach: number }
   | { type: 'levelup'; level: number };

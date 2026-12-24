@@ -17,6 +17,9 @@ const INK: Record<string, string> = {
 /** Original 10x10 pixel art, one string per row. */
 const ART: Record<UpgradeId, string[]> = {
   claws: ['.......w..', '..w...ww.w', '..w..ww.ww', '.ww..w..w.', '.w..ww.ww.', '.w..w..w..', 'ww.ww.ww..', 'w..w..w...', 'r..r..r...', '..........'],
+  jabs: ['..........', 'ss.www....', '..wwwww...', 'sswpwpw.r.', '..wwwww...', 'ss.www....', '......www.', '.ss..wwwww', '.....wpwpw', '.ss...www.'],
+  amulet: ['r........r', '.r......r.', '..r....r..', '...r..r...', '...gggg...', '..gwwggg..', '..gwggog..', '..ggggog..', '...goog...', '....gg....'],
+  slam: ['....rr....', '....rr....', '..rrrrrr..', '...rrrr...', '....rr....', '..........', '.o.wwww.o.', 'oowwwwwwoo', 'bbbbbbbbbb', '.b.b..b.b.'],
   catnip: ['....ll....', '...llll...', '.l.ldll.l.', 'lll.dl.lll', 'lddlddlddl', '.lldddll..', '...ddd....', '....d.....', '....d.....', '...dd.....'],
   paws: ['..ww..ww..', '..ww..ww..', 'ww.w..w.ww', 'ww......ww', '...pppp...', '..pppppp..', '.pppppppp.', '.pppppppp.', '..ppwwpp..', '..........'],
   zoomies: ['.....gg...', '....gg....', '...ggg....', '..gggggg..', '....ggg...', 's...gg....', '...gg...ss', 'ss.g......', '......sss.', '.sss......'],

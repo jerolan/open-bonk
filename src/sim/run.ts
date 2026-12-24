@@ -11,10 +11,11 @@ import {
   type Player,
   type PlayerInput,
   type RunEvent,
+  type Shot,
   type UpgradeId,
 } from './types.ts';
 import { createWeapon, deriveStats, experienceFor, grant, passiveLevel, rollOffer, type LevelUpOffer } from './upgrades.ts';
-import { useWeapon } from './weapons.ts';
+import { moveShots, useWeapon } from './weapons.ts';
 import { createWorld, type World } from './world.ts';
 
 export type RunPhase = 'active' | 'levelup' | 'defeat';
@@ -35,6 +36,8 @@ export const REVIVE_RANGE = 3;
 const REVIVE_TIME = 2.5;
 const MAX_ENEMIES = 420;
 const MAX_GEMS = 350;
+/** Chance that an enemy leaves a bigger pickup, before luck. */
+const LUCKY_DROP = 0.04;
 
 /**
  * One Run, independent from rendering and devices. Everything observable happens
@@ -46,6 +49,7 @@ export class Run {
   readonly players: Player[];
   readonly enemies: Enemy[] = [];
   readonly gems: Gem[] = [];
+  readonly shots: Shot[] = [];
   /** Presentation events since the caller last cleared them. */
   readonly events: RunEvent[] = [];
   phase: RunPhase = 'active';
@@ -61,6 +65,7 @@ export class Run {
 
   private readonly spawnRng: Rng;
   private readonly combatRng: Rng;
+  private readonly lootRng: Rng;
   private readonly upgradeRngs: Rng[];
   private readonly grid = new SpatialGrid<Enemy>();
   private nextEnemyId = 1;
@@ -71,6 +76,7 @@ export class Run {
     this.seed = options.seed;
     this.spawnRng = Rng.stream(options.seed, 'spawn');
     this.combatRng = Rng.stream(options.seed, 'combat');
+    this.lootRng = Rng.stream(options.seed, 'loot');
     this.upgradeRngs = options.players.map((_, i) => Rng.stream(options.seed, `upgrades${i}`));
     this.players = options.players.map((p, i) => this.createPlayer(i, p.character, options.players.length));
   }
@@ -84,6 +90,7 @@ export class Run {
     this.reviveDowned();
     this.moveEnemies();
     for (const p of this.players) if (!p.downed) for (const w of p.weapons) useWeapon(this, p, w);
+    moveShots(this);
     this.moveGems();
     this.sweepDead();
     if (this.players.every((p) => p.downed)) this.phase = 'defeat';
@@ -132,7 +139,7 @@ export class Run {
 
   private useInstant(p: Player, id: UpgradeId): void {
     if (id === 'snack' && !p.downed) p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.maxHp / 2);
-    if (id === 'boo') this.blast(p, 14, 10, 40);
+    if (id === 'boo') this.blast(p, 'boo', p.x, p.z, 14, 10, 40);
     if (id === 'shiny') for (const g of this.gems) g.target = p.id;
   }
 
@@ -411,11 +418,11 @@ export class Run {
     });
   }
 
-  nearestEnemy(x: number, z: number, range: number): Enemy | undefined {
+  nearestEnemy(x: number, z: number, range: number, except?: ReadonlySet<number>): Enemy | undefined {
     let best: Enemy | undefined;
     let bestD = range;
     this.grid.near(x, z, range + 2, (e) => {
-      if (e.dead) return;
+      if (e.dead || except?.has(e.id)) return;
       const d = Math.hypot(e.x - x, e.z - z) - e.radius;
       if (d < bestD) {
         bestD = d;
@@ -427,7 +434,7 @@ export class Run {
 
   hurtEnemy(e: Enemy, base: number, p: Player, kx: number, kz: number, knock: number): void {
     if (e.dead) return;
-    const crit = this.combatRng.chance(p.stats.critChance);
+    const crit = this.combatRng.chance(p.stats.critChance * p.stats.luck);
     const amount = base * (crit ? 2 : 1);
     e.hp -= amount;
     e.flash = 0.12;
@@ -440,7 +447,8 @@ export class Run {
     p.kills++;
     this.kills++;
     this.events.push({ type: 'kill', x: e.x, y: e.y, z: e.z, enemy: e.type });
-    this.dropExperience(e.x, e.z, ENEMIES[e.type].xp);
+    const lucky = this.lootRng.chance(LUCKY_DROP * p.stats.luck);
+    this.dropExperience(e.x, e.z, ENEMIES[e.type].xp * (lucky ? 5 : 1));
   }
 
   private hurtPlayer(p: Player, amount: number): void {
@@ -449,7 +457,7 @@ export class Run {
     p.invulnerable = 0.7;
     this.events.push({ type: 'hurt', player: p.id, amount });
     const hiss = passiveLevel(p, 'hiss');
-    if (hiss) this.blast(p, 3.5 + hiss * 1.5, 10 * hiss, 24);
+    if (hiss) this.blast(p, 'hiss', p.x, p.z, (3.5 + hiss * 1.5) * p.stats.area, 10 * hiss, 24);
     if (p.hp === 0) {
       p.downed = true;
       p.downs++;
@@ -457,11 +465,10 @@ export class Run {
     }
   }
 
-  /** Pushes and hurts everything around a player. */
-  private blast(p: Player, radius: number, damage: number, knock: number): void {
-    const reach = radius * p.stats.area;
-    this.enemiesNear(p.x, p.z, reach, (e, dx, dz, d) => this.hurtEnemy(e, damage * p.stats.damage, p, dx / d, dz / d, knock));
-    this.events.push({ type: 'blast', player: p.id, x: p.x, y: p.y + 0.5, z: p.z, reach });
+  /** Pushes and hurts everything in a circle. */
+  blast(p: Player, source: UpgradeId, x: number, z: number, reach: number, damage: number, knock: number): void {
+    this.enemiesNear(x, z, reach, (e, dx, dz, d) => this.hurtEnemy(e, damage * p.stats.damage, p, dx / d, dz / d, knock));
+    this.events.push({ type: 'blast', source, player: p.id, x, y: this.world.height(x, z) + 0.5, z, reach });
   }
 
   private sweepDead(): void {

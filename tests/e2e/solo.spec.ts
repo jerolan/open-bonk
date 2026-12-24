@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { snapshot, until, untilResult, watchErrors } from './helpers.ts';
+import { snapshot, startSolo, until, untilResult, watchErrors } from './helpers.ts';
 
 test('a fresh visitor starts a Run, controls Taiga, bonks a rat and earns Experience', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('?seed=3');
   await expect(page.getByRole('button', { name: 'Solo Run' })).toBeFocused();
-  await page.getByRole('button', { name: 'Solo Run' }).click();
+  await startSolo(page);
 
   const start = (await until(page, (s) => s.screen === 'playing')).run!.players[0];
   await page.keyboard.down('KeyW');
@@ -31,6 +31,8 @@ test('defeat and restart reset the Run without reloading or leaking resources', 
   const errors = watchErrors(page);
   await page.goto('?seed=3&speed=20');
   await page.keyboard.press('Enter');
+  await until(page, (s) => s.screen === 'character');
+  await page.keyboard.press('Enter');
   let baseline: number | undefined;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const ended = await untilResult(page, () => page.keyboard.press('Enter'));
@@ -55,7 +57,7 @@ test('pause freezes the Run and camera assist can be turned off', async ({ page 
   await page.goto('?seed=3');
   await page.getByRole('button', { name: /Camera assist: On/ }).click();
   await expect(page.getByRole('button', { name: /Camera assist: Off/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Solo Run' }).click();
+  await startSolo(page);
   await until(page, (s) => s.run!.time > 0.2);
   await page.keyboard.press('KeyP');
   const paused = await until(page, (s) => s.screen === 'paused');

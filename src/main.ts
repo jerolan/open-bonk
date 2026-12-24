@@ -5,15 +5,15 @@ import { Devices, KEYBOARD, merge, type Sampled } from './input/devices.ts';
 import { KeyboardMouse } from './input/keyboard.ts';
 import { PlayerSlots } from './input/slots.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
-import { ENEMIES } from './sim/content.ts';
+import { CHARACTERS, ENEMIES } from './sim/content.ts';
 import { Run } from './sim/run.ts';
-import { STEP, type PlayerInput } from './sim/types.ts';
+import { STEP, type CharacterId, type PlayerInput } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
 import { LevelUpLayer } from './ui/levelup.ts';
 import { MenuLayer } from './ui/menu.ts';
-import { lobbyScreen, pauseScreen, resultScreen, titleScreen } from './ui/screens.ts';
+import { characterScreen, lobbyScreen, pauseScreen, resultScreen, titleScreen } from './ui/screens.ts';
 
-type Screen = 'title' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
+type Screen = 'title' | 'character' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
 
 const params = new URLSearchParams(location.search);
 /** Reproducible layouts for testing: `?seed=7`. */
@@ -34,6 +34,9 @@ const frames = new FrameStats();
 let screen: Screen = 'title';
 let run: Run | undefined;
 let slots = new PlayerSlots(1);
+const CATS = Object.keys(CHARACTERS) as CharacterId[];
+/** Last Character chosen for each slot. */
+const picks: CharacterId[] = ['taiga', 'kobe'];
 let views: ViewAngles[] = [];
 let latched: PlayerInput[] = [];
 let manualLook: number[] = [];
@@ -48,7 +51,7 @@ function showTitle(focus?: string): void {
   run = undefined;
   hud.clear();
   keyboard.releasePointer();
-  renderer.setCharacters(['taiga']);
+  renderer.setCharacters(CATS);
   menu.show(
     titleScreen(cameraAssist),
     (action) => {
@@ -57,18 +60,55 @@ function showTitle(focus?: string): void {
         cameraAssist = !cameraAssist;
         return showTitle('assist');
       }
-      slots = new PlayerSlots(1);
-      slots.claim(KEYBOARD);
-      startRun();
+      showCharacters();
     },
     { focus },
   );
 }
 
+function showCharacters(): void {
+  screen = 'character';
+  menu.show(
+    characterScreen(),
+    (action) => {
+      picks[0] = action.slice('pick:'.length) as CharacterId;
+      slots = new PlayerSlots(1);
+      slots.claim(KEYBOARD);
+      startRun();
+    },
+    { focus: `pick:${picks[0]}` },
+  );
+}
+
+// The highlighted cat poses next to the list, whether by mouse, keyboard or controller.
+overlay.addEventListener('focusin', (e) => {
+  const action = (e.target as HTMLElement).dataset.action ?? '';
+  if (screen === 'character' && action.startsWith('pick:')) renderer.setCharacters([action.slice('pick:'.length) as CharacterId]);
+});
+overlay.addEventListener('pointerover', (e) => {
+  if (screen === 'character') (e.target as HTMLElement).closest<HTMLElement>('[data-action]')?.focus();
+});
+
 function showLobby(next: PlayerSlots): void {
   screen = 'lobby';
   slots = next;
-  menu.show(lobbyScreen(slots), (action) => (action === 'start' ? startRun() : showTitle()));
+  renderer.setCharacters(picks, { rings: true, stage: 'above' });
+  menu.show(
+    lobbyScreen(slots, picks),
+    (action) => {
+      const [name, slot] = action.split(':');
+      if (name === 'previous') changeCat(Number(slot), -1);
+      else if (name === 'next') changeCat(Number(slot), 1);
+      else if (name === 'start') startRun();
+      else showTitle();
+    },
+    { focus: slots.full ? 'start' : 'quit' },
+  );
+}
+
+function changeCat(slot: number, by: number): void {
+  picks[slot] = CATS[(CATS.indexOf(picks[slot]) + by + CATS.length) % CATS.length];
+  showLobby(slots);
 }
 
 /** Every device joins, leaves and starts for itself; the mouse can press the buttons. */
@@ -82,6 +122,8 @@ function updateLobby(sampled: Sampled): void {
     } else if (c.confirm) {
       if (slot >= 0 && slots.full) return startRun();
       if (slots.claim(device) >= 0) showLobby(slots);
+    } else if (slot >= 0 && c.navX) {
+      changeCat(slot, c.navX);
     }
   }
   if (slots.dropMissing(sampled)) showLobby(slots);
@@ -91,13 +133,13 @@ function startRun(): void {
   runsStarted++;
   run = new Run({
     seed: fixedSeed ?? (Math.random() * 2 ** 31) | 0,
-    players: slots.owners.map(() => ({ character: 'taiga' })),
+    players: slots.owners.map((_, i) => ({ character: picks[i] })),
   });
   views = run.players.map(() => ({ yaw: Math.PI, pitch: 0.38 }));
   latched = run.players.map(() => ({ moveX: 0, moveZ: 0, jump: false, dodge: false }));
   manualLook = run.players.map(() => 0);
   accumulator = 0;
-  renderer.setCharacters(run.players.map((p) => p.character));
+  renderer.setCharacters(run.players.map((p) => p.character), { rings: run.players.length > 1 });
   hud.build(run);
   frames.reset();
   resume();
@@ -244,7 +286,11 @@ function present(active: Run): void {
         break;
       }
       case 'blast':
-        renderer.effects.arc(e.x, e.y, e.z, 0, Math.PI * 2, e.reach, 0xff9bd0, 0.4, 0.35);
+        renderer.effects.arc(e.x, e.y, e.z, 0, Math.PI * 2, e.reach, e.source === 'slam' ? 0xffd9a0 : 0xff9bd0, 0.4, 0.35);
+        if (e.source === 'slam') {
+          renderer.effects.burst(e.x, e.y, e.z, 12, 0xb98a56, 6, 0.26);
+          renderer.addShake(e.player, 0.12);
+        }
         break;
       case 'levelup':
         for (const p of active.players) renderer.effects.burst(p.x, p.y + 1, p.z, 26, 0xffcf3f, 8, 0.2);
@@ -302,7 +348,11 @@ function frame(now: number): void {
   else if (screen === 'levelup' && run) updateLevelUp(run, sampled);
   else if (screen === 'paused') updatePause(sampled);
   else if (screen === 'lobby') updateLobby(sampled);
-  else menu.navigate(merge(sampled.values()));
+  else {
+    const controls = merge(sampled.values());
+    if (screen === 'character' && (controls.back || controls.menu)) showTitle('solo');
+    else menu.navigate(controls);
+  }
   if (run) {
     hud.update(run, views, dt);
     renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);
@@ -332,6 +382,7 @@ const diagnostics = {
       kills: run.kills,
       enemies: run.enemies.length,
       gems: run.gems.length,
+      shots: run.shots.length,
       players: run.players.map((p) => ({
         x: p.x,
         y: p.y,

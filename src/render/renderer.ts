@@ -7,12 +7,16 @@ import { CreatureRenderer } from './creatures.ts';
 import { Effects } from './effects.ts';
 import { buildForest, SKY_COLOR } from './forest.ts';
 import { Sculpture, snapResolution } from './retro.ts';
+import { ShotRenderer } from './shots.ts';
 
 const CAMERA_DISTANCE = 9;
 const GEMS = 400;
 const SHADOWS = 600;
 /** One color per player; the HUD uses the same ones. */
 export const PLAYER_COLORS = [0xffcf3f, 0x59d7ff];
+
+/** How the cats pose behind a menu: beside it, or above it. */
+export type Stage = 'side' | 'above';
 
 export interface ViewAngles {
   yaw: number;
@@ -28,12 +32,14 @@ export class GameRenderer {
   private readonly scene = new THREE.Scene();
   private readonly cameras: THREE.PerspectiveCamera[] = [];
   private readonly creatures = new CreatureRenderer();
+  private readonly shots = new ShotRenderer();
   private readonly gems: THREE.InstancedMesh;
   private readonly shadows: THREE.InstancedMesh;
   private readonly world = createWorld();
   private readonly dummy = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private cats: CatModel[] = [];
+  private stage: Stage = 'side';
   private readonly shake: number[] = [0, 0];
   private time = 0;
 
@@ -45,7 +51,7 @@ export class GameRenderer {
     this.scene.add(new THREE.HemisphereLight(0xe8f6ff, 0x7f9a4a, 2.1));
     const sun = new THREE.DirectionalLight(0xfff0c9, 2.3);
     sun.position.set(30, 50, 18);
-    this.scene.add(sun, buildForest(this.world), this.creatures.group, this.effects.group);
+    this.scene.add(sun, buildForest(this.world), this.creatures.group, this.shots.group, this.effects.group);
 
     const gem = new Sculpture()
       .cone(0.2, 0.3, 4, 0xffffff, { at: [0, 0.15, 0] })
@@ -66,10 +72,11 @@ export class GameRenderer {
     }
   }
 
-  /** Creates the cats for a new Run and releases the previous ones. */
-  setCharacters(characters: CharacterId[]): void {
+  /** Creates the cats for a Run or a menu and releases the previous ones. */
+  setCharacters(characters: CharacterId[], { rings = false, stage = 'side' as Stage } = {}): void {
+    this.stage = stage;
     for (const cat of this.cats) cat.dispose();
-    this.cats = characters.map((id, i) => new CatModel(id, characters.length > 1 ? PLAYER_COLORS[i] : undefined));
+    this.cats = characters.map((id, i) => new CatModel(id, rings ? PLAYER_COLORS[i] : undefined));
     for (const cat of this.cats) this.scene.add(cat.root);
     this.effects.clear();
     this.shake.fill(0);
@@ -88,6 +95,7 @@ export class GameRenderer {
   renderRun(run: Run, views: ViewAngles[], alpha: number, dt: number): void {
     this.time += dt;
     this.creatures.update(run.enemies, alpha);
+    this.shots.update(run.shots, alpha, this.time);
     this.drawGems(run.gems);
     let shadow = 0;
     const lerp = (a: number, b: number) => a + (b - a) * alpha;
@@ -106,26 +114,35 @@ export class GameRenderer {
     this.draw(run.players.map((_, i) => this.follow(i, views[i], dt)));
   }
 
-  /** Slow orbit around the chosen cat, used behind the menus. */
+  /** The cats pose behind the menus while the camera sways. */
   renderShowcase(dt: number): void {
     this.time += dt;
     this.creatures.update([], 1);
+    this.shots.update([], 1, this.time);
     this.drawGems([]);
     const y = this.world.height(0, 0);
+    const count = this.cats.length;
+    const spacing = count > 2 ? 1.75 : 3.4;
     this.cats.forEach((cat, i) => {
-      const x = (i - (this.cats.length - 1) / 2) * 2.4;
-      cat.root.position.set(x, y, 0);
-      cat.root.rotation.y = 0.25;
-      cat.animate({ moving: false, grounded: true, dodgeTime: 0, downed: false, invulnerable: 0, vy: 0 }, dt, this.time);
-      this.putShadow(i, x, 0, 0.75);
+      const x = (i - (count - 1) / 2) * spacing;
+      // The outer cats stand a little closer, like a group photo.
+      const z = count > 2 ? Math.abs(i - (count - 1) / 2) * 0.5 : 0;
+      const floor = this.world.height(x, z);
+      cat.root.position.set(x, floor, z);
+      cat.root.rotation.y = 0.25 - x * 0.12;
+      cat.animate({ moving: false, grounded: true, dodgeTime: 0, downed: false, invulnerable: 0, vy: 0 }, dt, this.time + i * 1.7);
+      this.putShadow(i, x, z, 0.75);
     });
-    this.shadows.count = this.cats.length;
+    this.shadows.count = count;
     this.shadows.instanceMatrix.needsUpdate = true;
     this.effects.update(dt);
     const camera = this.camera(0);
-    const a = Math.sin(this.time * 0.18) * 0.45;
-    camera.position.set(Math.sin(a) * 6.4 + 1.6, y + 2.1, Math.cos(a) * 6.4);
-    camera.lookAt(1.9, y + 1.35, 0);
+    const a = Math.sin(this.time * 0.18) * 0.35;
+    const distance = this.stage === 'above' ? 8.5 : count > 2 ? 8.6 : 5.2;
+    // Aiming to the left of the cats leaves that side of the screen to the menu.
+    const aside = this.stage === 'above' ? 0 : count > 2 ? -2.9 : -1.9;
+    camera.position.set(Math.sin(a) * distance + aside * 0.8, y + 2.1, Math.cos(a) * distance);
+    camera.lookAt(aside, y + (this.stage === 'above' ? -1.5 : 1.2), 0);
     this.draw([camera]);
   }
 

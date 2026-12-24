@@ -19,6 +19,8 @@ interface CatLook {
   headScale: number;
   earScale: number;
   size: number;
+  /** Which ear lost its tip in a fight, if any. */
+  tornEar?: -1 | 1;
   extras?: (torso: Sculpture, head: Sculpture) => void;
 }
 
@@ -26,8 +28,63 @@ const WHITE = 0xfaf4e8;
 const GREY = 0x77716c;
 const DARK_GREY = 0x55504d;
 const ORANGE = 0xe08a3c;
+const BLACK = 0x2b2930;
+const TABBY = 0x8a7460;
+const DARK_TABBY = 0x5a4a3e;
+
+const stripes = (along: number) => (Math.abs(along * 8) % 2 < 0.75 ? DARK_TABBY : TABBY);
 
 const LOOKS: Record<CharacterId, CatLook> = {
+  // Street tabby: white muzzle, chest and legs, broad cheeks, a torn ear and dirty paws.
+  cabesita: {
+    body: (_x, y, z) => (y < -0.14 || (z > 0.42 && y < 0.12) ? WHITE : stripes(z)),
+    head: (x, y, z) => {
+      if (z > 0.1 && y < 0.02 && Math.abs(x) < 0.26 - y * 0.2) return WHITE;
+      return y > 0.1 && z > -0.1 ? stripes(x * 1.6 + 0.05) : TABBY;
+    },
+    leg: (_front, y) => (y < -0.38 ? 0xb3a48c : WHITE),
+    tail: (t) => (Math.floor(t * 7) % 2 ? DARK_TABBY : TABBY),
+    ear: TABBY,
+    innerEar: 0xd99a90,
+    eye: 0xc9c04a,
+    nose: 0xd98078,
+    muzzle: WHITE,
+    bodyScale: [1.02, 1, 1],
+    headScale: 1.12,
+    earScale: 0.88,
+    size: 1,
+    tornEar: 1,
+    extras: (torso, head) => {
+      for (const side of [-1, 1]) {
+        head.ball(0.2, (_x, y) => (y < -0.1 ? WHITE : TABBY), { at: [side * 0.4, -0.12, 0.12], scale: [0.8, 0.9, 1] });
+        for (const [y, z] of [[-0.2, 0.05], [-0.05, -0.12]]) head.cone(0.07, 0.24, 3, TABBY, { at: [side * 0.54, y, z], rotate: [0, 0, side * -1.9] });
+      }
+      // Fur that no brush has ever touched.
+      for (const [x, z, tilt] of [[0.08, 0.3, 0.5], [-0.1, 0.05, -0.6], [0.1, -0.2, -0.4], [-0.06, -0.42, -0.9]]) {
+        torso.cone(0.08, 0.26, 3, DARK_TABBY, { at: [x, 0.42 - Math.abs(z) * 0.18, z], rotate: [tilt, 0, x * -4] });
+      }
+      torso
+        .tube(0.3, 0.33, 0.07, 9, 0xc23b3b, { at: [0, 0.14, 0.5], rotate: [1.05, 0, 0] })
+        .tube(0.15, 0.15, 0.06, 8, 0xffc933, { at: [0, -0.1, 0.68], rotate: [1.35, 0, 0] })
+        .box(0.08, 0.08, 0.08, 0x59d7ff, { at: [0, -0.1, 0.71], rotate: [0, 0, Math.PI / 4] });
+    },
+  },
+  // Slender tuxedo: black mask, white muzzle, chest and socks, very large ears.
+  kobe: {
+    body: (x, y, z) => ((z > 0.34 && y < 0.1 && Math.abs(x) < 0.24) || y < -0.27 ? WHITE : BLACK),
+    head: (x, y, z) => (z > 0.12 && y < 0.05 && Math.abs(x) < 0.1 - y * 0.9 ? WHITE : BLACK),
+    leg: (_front, y) => (y < -0.24 ? WHITE : BLACK),
+    tail: () => BLACK,
+    ear: BLACK,
+    innerEar: 0xc98f92,
+    eye: 0xf4d33a,
+    nose: 0x3a3338,
+    muzzle: WHITE,
+    bodyScale: [0.76, 0.84, 1.04],
+    headScale: 0.9,
+    earScale: 1.4,
+    size: 0.98,
+  },
   // Calico: white coat, orange and grey tabby patches, ringed tail.
   taiga: {
     body: (x, y, z) => {
@@ -54,6 +111,31 @@ const LOOKS: Record<CharacterId, CatLook> = {
     earScale: 1,
     size: 1,
   },
+  // Big white cat with a tabby cap, saddle and spots, and a dark collar.
+  wallenna: {
+    body: (x, y, z) => {
+      if (y > 0.2 && z < 0.3 && z > -0.45) return stripes(z);
+      if (x > 0.35 && z > 0.1 && z < 0.4 && y > -0.1) return TABBY;
+      return x < -0.3 && z < -0.15 && y > -0.05 ? TABBY : WHITE;
+    },
+    head: (x, y, z) => (y > 0.13 && (Math.abs(x) > 0.07 || z < 0.2) ? stripes(x * 1.4 + 0.1) : WHITE),
+    leg: () => WHITE,
+    tail: (t) => (Math.floor(t * 7) % 2 ? DARK_TABBY : TABBY),
+    ear: DARK_TABBY,
+    innerEar: 0xeaa7a0,
+    eye: 0x8fbf5a,
+    nose: 0xe88f8a,
+    muzzle: WHITE,
+    bodyScale: [1.42, 1.32, 1.12],
+    headScale: 1.12,
+    earScale: 0.85,
+    size: 1.14,
+    extras: (torso, head) => {
+      torso.tube(0.4, 0.44, 0.1, 10, 0x2e2a3a, { at: [0, 0.2, 0.52], rotate: [1.05, 0, 0] });
+      // Angry brows: she started this fight.
+      for (const side of [-1, 1]) head.box(0.24, 0.06, 0.08, DARK_TABBY, { at: [side * 0.2, 0.24, 0.45], rotate: [0, side * 0.3, side * 0.4] });
+    },
+  },
 };
 
 interface Rig {
@@ -68,9 +150,10 @@ function sculptHead(look: CatLook): Sculpture {
   const e = look.earScale;
   const head = new Sculpture().ball(0.46, look.head, { scale: [s * 1.08, s * 0.92, s * 0.95] }, 1);
   for (const side of [-1, 1]) {
+    const torn = side === look.tornEar;
     head
-      .cone(0.2 * e, 0.42 * e, 4, look.ear, { at: [side * 0.27 * s, 0.46 * s, -0.02], rotate: [0, Math.PI / 4, -side * 0.28] })
-      .cone(0.12 * e, 0.3 * e, 4, look.innerEar, { at: [side * 0.27 * s, 0.44 * s, 0.075], rotate: [0.05, Math.PI / 4, -side * 0.28] })
+      .tube(torn ? 0.1 * e : 0, 0.2 * e, (torn ? 0.24 : 0.42) * e, 4, look.ear, { at: [side * 0.27 * s, (torn ? 0.39 : 0.46) * s, -0.02], rotate: [torn ? 0.2 : 0, Math.PI / 4, -side * 0.28] })
+      .cone(0.12 * e, (torn ? 0.17 : 0.3) * e, 4, look.innerEar, { at: [side * 0.27 * s, (torn ? 0.38 : 0.44) * s, 0.075], rotate: [0.05, Math.PI / 4, -side * 0.28] })
       .box(0.15, 0.15, 0.05, look.eye, { at: [side * 0.19 * s, 0.07, 0.4 * s], rotate: [0, side * 0.32, 0] })
       .box(0.055, 0.14, 0.05, 0x17130f, { at: [side * 0.185 * s, 0.07, 0.425 * s], rotate: [0, side * 0.32, 0] })
       // Heavy eyelids: these cats are not impressed.

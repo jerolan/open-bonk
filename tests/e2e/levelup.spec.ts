@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { snapshot, until, watchErrors } from './helpers.ts';
+import { snapshot, startSolo, until, watchErrors } from './helpers.ts';
 import { connect, hold, installPads, tap } from './pads.ts';
 
 const A = 0;
@@ -8,7 +8,7 @@ const DOWN = 13;
 test('solo: a Level-up pauses the Run and the chosen card joins the Build', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('?seed=3&speed=4');
-  await page.getByRole('button', { name: 'Solo Run' }).click();
+  await startSolo(page);
   const offered = await until(page, (s) => s.screen === 'levelup', 120_000);
   const [offer] = offered.run!.offers;
   const dialog = page.getByRole('dialog', { name: 'Level-up, player 1' });
@@ -44,7 +44,7 @@ test('co-op: both players choose at the same time and only for themselves', asyn
   await tap(page, 1, A);
   await tap(page, 0, A);
   const offered = await until(page, (s) => s.screen === 'levelup', 120_000);
-  const [first, second] = offered.run!.offers.map((o) => o.options.map((c) => c.id));
+  const [first, second] = offered.run!.offers.map((o) => o.options);
   await page.waitForTimeout(600);
 
   // Player 2 moves; the cursor of player 1 stays where it was.
@@ -63,9 +63,9 @@ test('co-op: both players choose at the same time and only for themselves', asyn
 
   await Promise.all([hold(page, 0, { buttons: [A] }), hold(page, 1, { buttons: [A] })]);
   const done = await until(page, (s) => s.screen === 'playing');
-  const has = (player: number, id: string) => {
+  const has = (player: number, { id, level }: (typeof first)[number]) => {
     const p = done.run!.players[player];
-    return p.weapons.some((w) => w.id === id && w.level > 1) || id in p.passives;
+    return p.weapons.some((w) => w.id === id && w.level === level) || id in p.passives;
   };
   expect(has(0, first[0])).toBe(true);
   expect(has(1, second[1])).toBe(true);

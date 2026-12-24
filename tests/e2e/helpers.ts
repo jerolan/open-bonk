@@ -6,6 +6,12 @@ export type Snapshot = ReturnType<Diagnostics['snapshot']>;
 export const snapshot = (page: Page): Promise<Snapshot> =>
   page.evaluate(() => (window as unknown as { openBonk: Diagnostics }).openBonk.snapshot());
 
+/** From the title into a solo Run. */
+export async function startSolo(page: Page, cat = 'Taiga'): Promise<void> {
+  await page.getByRole('button', { name: 'Solo Run' }).click();
+  await page.getByRole('button', { name: new RegExp(`^${cat}`) }).click();
+}
+
 export async function until(page: Page, check: (s: Snapshot) => boolean, timeout = 60_000): Promise<Snapshot> {
   let last: Snapshot | undefined;
   await expect

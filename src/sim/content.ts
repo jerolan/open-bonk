@@ -16,14 +16,33 @@ const BASE: Stats = {
   critChance: 0.05,
   pickupRadius: 2.6,
   dodgeCooldown: 1.3,
+  luck: 1,
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
+  cabesita: {
+    name: 'Cabesita',
+    tagline: 'Scruffy stray with outrageous luck. Finds the best loot.',
+    startingItem: 'amulet',
+    stats: { ...BASE, luck: 2.5 },
+  },
+  kobe: {
+    name: 'Kobe',
+    tagline: 'Slender and very fast. Many tiny hits, little health.',
+    startingItem: 'jabs',
+    stats: { ...BASE, maxHp: 80, speed: 8.6, dodgeCooldown: 1 },
+  },
   taiga: {
     name: 'Taiga',
-    tagline: 'Balanced. Judges everyone equally.',
+    tagline: 'Good at everything. Judges everyone equally.',
     startingItem: 'claws',
     stats: BASE,
+  },
+  wallenna: {
+    name: 'Wallenna',
+    tagline: 'Heavy, slow and furious. Flattens whole crowds.',
+    startingItem: 'slam',
+    stats: { ...BASE, maxHp: 140, speed: 6.1, damage: 1.1 },
   },
 };
 
@@ -43,6 +62,39 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
       'Swipes reach much further.',
       'Every attack swipes twice.',
       'Every third swipe is a full spin that sends enemies flying.',
+    ],
+  },
+  jabs: {
+    name: 'Quick Jabs',
+    cooldown: 1.2,
+    levels: [
+      'A burst of five quick jabs at the closest enemy.',
+      'Jabs go through up to three enemies.',
+      'Bursts of eight jabs.',
+      'Every jab becomes three, side by side.',
+      'Each burst ends with jabs in every direction.',
+    ],
+  },
+  amulet: {
+    name: 'Lucky Amulet',
+    cooldown: 1.05,
+    levels: [
+      'Flips a coin that bounces between enemies.',
+      'Coins bounce twice more.',
+      'Flips two coins at once.',
+      'Coins hit harder with every bounce.',
+      'Jackpot! Every fifth flip throws seven coins.',
+    ],
+  },
+  slam: {
+    name: 'Belly Flop',
+    cooldown: 1.9,
+    levels: [
+      'A heavy flop that flattens everything in front of you.',
+      'Flops shake a much larger area.',
+      'An aftershock follows every flop.',
+      'A second aftershock.',
+      'Every flop sends shock waves rolling in all directions.',
     ],
   },
 };

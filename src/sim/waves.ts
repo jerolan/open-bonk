@@ -47,7 +47,7 @@ const MAX_ENEMIES = 420;
 const CYCLE_SECONDS = 60;
 const CALM_SECONDS = 36;
 
-/** Decides who arrives and when. It only looks at the clock, never at how strong the players are. */
+/** Decides who arrives and when. It looks at the clock and the chosen Challenge Modifiers, never at how strong the players are. */
 export class Waves {
   bossesBeaten = 0;
   private readonly rng: Rng;
@@ -120,7 +120,7 @@ export class Waves {
     // The opening stays gentle, and the boss deserves some room.
     const rhythm = minutes < 1 ? 1 : run.boss ? 0.45 : calm ? 0.7 : 1.45;
     const endless = run.endless ? 1 + (minutes - this.endlessFrom) * 0.12 : 1;
-    this.budget += (0.4 + minutes * 0.75) * rhythm * endless * (run.players.length > 1 ? 1.6 : 1) * STEP;
+    this.budget += (0.4 + minutes * 0.75) * rhythm * endless * (run.players.length > 1 ? 1.6 : 1) * run.challenge.quantity * STEP;
     while (this.budget >= 1) {
       this.budget -= 1;
       if (run.enemies.length >= MAX_ENEMIES) continue;
@@ -145,7 +145,7 @@ export class Waves {
     const around = this.rng.pick(run.players.filter((p) => !p.downed));
     const from = this.rng.range(0, Math.PI * 2);
     for (const [type, count] of Object.entries(crowd) as [EnemyId, number][]) {
-      const total = Math.round(count * (run.players.length > 1 ? 1.5 : 1));
+      const total = Math.round(count * (run.players.length > 1 ? 1.5 : 1) * run.challenge.quantity);
       for (let i = 0; i < total && run.enemies.length < MAX_ENEMIES; i++) {
         const a = from + this.rng.range(-0.75, 0.75);
         const { x, z } = this.inside(around, a, this.rng.range(18, 27));
@@ -160,7 +160,7 @@ export class Waves {
     const around = this.rng.pick(run.players.filter((p) => !p.downed));
     const { x, z } = this.inside(around, this.rng.range(0, Math.PI * 2), 20);
     const boss = run.spawnEnemy('vacuum', x, z);
-    boss.hp = boss.maxHp = ENEMIES.vacuum.hp * (run.players.length > 1 ? 1.6 : 1) * 1.8 ** this.bossesBeaten;
+    boss.hp = boss.maxHp = ENEMIES.vacuum.hp * (run.players.length > 1 ? 1.6 : 1) * 1.8 ** this.bossesBeaten * run.challenge.might;
     boss.timer = 2.5;
     run.events.push({ type: 'wave', what: 'boss' });
   }

@@ -6,14 +6,17 @@ import { KeyboardMouse } from './input/keyboard.ts';
 import { PlayerSlots } from './input/slots.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
+import { freshSave, SaveFile, type Loadout } from './save.ts';
 import { Run } from './sim/run.ts';
-import { STEP, type CharacterId, type PlayerInput, type EnemyId, type HazardKind, type UpgradeId } from './sim/types.ts';
+import { STEP, type CharacterId, type PlayerInput, type EnemyId, type HazardKind, type ModifierId, type UpgradeId, type WeaponId } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
 import { LevelUpLayer } from './ui/levelup.ts';
 import { MenuLayer } from './ui/menu.ts';
-import { characterScreen, lobbyScreen, pauseScreen, resultScreen, titleScreen, victoryScreen } from './ui/screens.ts';
+import { challengesScreen, changeSetting, settingsScreen, unlocksScreen } from './ui/home-screens.ts';
+import { characterScreen, loadoutRows, lobbyScreen, pauseScreen, resultScreen, titleScreen, victoryScreen, type LoadoutRow, type Payment } from './ui/screens.ts';
+import { HATS, rewardFor, UNLOCKS, type HatId } from './unlocks.ts';
 
-type Screen = 'title' | 'character' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
+type Screen = 'title' | 'settings' | 'challenges' | 'unlocks' | 'character' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
 
 const params = new URLSearchParams(location.search);
 /** Reproducible layouts for testing: `?seed=7`. */
@@ -30,75 +33,182 @@ const menu = new MenuLayer(overlay);
 const levelUp = new LevelUpLayer(overlay, chooseUpgrade);
 const hud = new Hud(document.querySelector('#hud')!);
 const frames = new FrameStats();
+const save = new SaveFile(() => localStorage, freshSave(matchMedia('(prefers-reduced-motion: reduce)').matches));
 
 let screen: Screen = 'title';
 let run: Run | undefined;
 let slots = new PlayerSlots(1);
 const CATS = Object.keys(CHARACTERS) as CharacterId[];
-/** Last Character chosen for each slot. */
-const picks: CharacterId[] = ['taiga', 'kobe'];
+/** Which part of the Loadout each player's own device is changing in the lobby. */
+const rows: LoadoutRow[] = ['cat', 'cat'];
+/** What the back button does in the open menu. */
+let goBack: () => void = () => {};
 let views: ViewAngles[] = [];
 let latched: PlayerInput[] = [];
 let manualLook: number[] = [];
-let cameraAssist = true;
 let accumulator = 0;
 let runsStarted = 0;
+/** Sardines already paid for the current Run. */
+let paid = 0;
 
 // --- Screens ----------------------------------------------------------------
 
 function showTitle(focus?: string): void {
+  payRun();
   screen = 'title';
+  goBack = () => {};
   run = undefined;
   hud.clear();
   keyboard.releasePointer();
   renderer.setCharacters(CATS);
   menu.show(
-    titleScreen(cameraAssist),
+    titleScreen(save.data, save.problem),
     (action) => {
-      if (action === 'coop') return showLobby(new PlayerSlots(2));
-      if (action === 'assist') {
-        cameraAssist = !cameraAssist;
-        return showTitle('assist');
-      }
-      showCharacters();
+      if (action === 'coop') showLobby(new PlayerSlots(2));
+      else if (action === 'challenges') showChallenges();
+      else if (action === 'unlocks') showUnlocks();
+      else if (action === 'settings') showSettings(() => showTitle('settings'));
+      else showCharacters();
     },
     { focus },
   );
 }
 
-function showCharacters(): void {
-  screen = 'character';
+/** Opens from the title or from a paused Run, and returns there. */
+function showSettings(done: () => void, focus?: string): void {
+  if (!run) screen = 'settings';
+  goBack = done;
   menu.show(
-    characterScreen(),
+    settingsScreen(save.data.settings),
     (action) => {
-      picks[0] = action.slice('pick:'.length) as CharacterId;
+      if (action === 'back') return done();
+      save.update(({ settings }) => changeSetting(settings, action));
+      applySettings();
+      showSettings(done, action);
+    },
+    { focus },
+  );
+}
+
+function applySettings(): void {
+  renderer.effects.reduced = save.data.settings.calmEffects;
+  scaleUi();
+}
+
+function showChallenges(focus?: string): void {
+  screen = 'challenges';
+  goBack = () => showTitle('challenges');
+  menu.show(
+    challengesScreen(save.data.modifiers),
+    (action) => {
+      if (action === 'back') return goBack();
+      const id = action as ModifierId;
+      save.update((data) => {
+        data.modifiers = data.modifiers.includes(id) ? data.modifiers.filter((m) => m !== id) : [...data.modifiers, id];
+      });
+      showChallenges(action);
+    },
+    { focus },
+  );
+}
+
+function showUnlocks(focus?: string): void {
+  screen = 'unlocks';
+  goBack = () => showTitle('unlocks');
+  menu.show(
+    unlocksScreen(save.data),
+    (action) => {
+      if (action === 'back') return goBack();
+      const { id, price } = UNLOCKS.find((u) => u.id === action)!;
+      save.update((data) => {
+        if (data.unlocks.includes(id) || data.sardines < price) return;
+        data.sardines -= price;
+        data.unlocks.push(id);
+      });
+      showUnlocks(action);
+    },
+    { focus },
+  );
+}
+
+/** Pays what the current Run earned since the last time. Safe to call at any moment. */
+function payRun(): void {
+  if (!run) return;
+  const due = rewardFor(run).total - paid;
+  if (due <= 0) return;
+  paid += due;
+  save.update((data) => (data.sardines += due));
+}
+
+function settle(finished: Run): Payment {
+  payRun();
+  const { sardines, unlocks } = save.data;
+  return { reward: rewardFor(finished), sardines, affordable: UNLOCKS.some((u) => !unlocks.includes(u.id) && u.price <= sardines) };
+}
+
+/** Steps through the cats, or through what has been unlocked for them. */
+function changeLoadout(slot: number, row: LoadoutRow, by: number): void {
+  save.update(({ loadouts, unlocks }) => {
+    const mine = loadouts[slot];
+    const step = <T>(all: T[], now: T) => all[(all.indexOf(now) + by + all.length) % all.length];
+    const owned = UNLOCKS.filter((u) => unlocks.includes(u.id));
+    if (row === 'cat') mine.cat = step(CATS, mine.cat);
+    else if (row === 'item') mine.item = step<WeaponId | null>([null, ...owned.flatMap((u) => u.item ?? [])], mine.item);
+    else mine.hat = step<HatId | null>([null, ...owned.flatMap((u) => u.hat ?? [])], mine.hat);
+  });
+}
+
+function showCharacters(focus = `pick:${save.data.loadouts[0].cat}`): void {
+  screen = 'character';
+  goBack = () => showTitle('solo');
+  menu.show(
+    characterScreen(save.data),
+    (action) => {
+      const [name, value, row] = action.split(':');
+      if (name === 'next') {
+        changeLoadout(0, row as LoadoutRow, 1);
+        poseCat(posing);
+        return showCharacters(action);
+      }
+      save.update(({ loadouts }) => (loadouts[0].cat = value as CharacterId));
       slots = new PlayerSlots(1);
       slots.claim(KEYBOARD);
       startRun();
     },
-    { focus: `pick:${picks[0]}` },
+    { focus },
   );
+}
+
+let posing: CharacterId = 'taiga';
+function poseCat(cat: CharacterId): void {
+  posing = cat;
+  renderer.setCharacters([cat], { hats: [save.data.loadouts[0].hat] });
 }
 
 // The highlighted cat poses next to the list, whether by mouse, keyboard or controller.
 overlay.addEventListener('focusin', (e) => {
-  const action = (e.target as HTMLElement).dataset.action ?? '';
-  if (screen === 'character' && action.startsWith('pick:')) renderer.setCharacters([action.slice('pick:'.length) as CharacterId]);
+  const [name, value] = ((e.target as HTMLElement).dataset.action ?? '').split(':');
+  if (screen === 'character' && name === 'pick') poseCat(value as CharacterId);
+  // The cats model the hats while someone is shopping.
+  if (screen === 'unlocks') renderer.setCharacters(CATS, { hats: CATS.map(() => (name === 'hat' && value in HATS ? (value as HatId) : null)) });
 });
 overlay.addEventListener('pointerover', (e) => {
-  if (screen === 'character') (e.target as HTMLElement).closest<HTMLElement>('[data-action]')?.focus();
+  if (screen === 'character' || screen === 'unlocks') (e.target as HTMLElement).closest<HTMLElement>('[data-action]')?.focus();
 });
 
 function showLobby(next: PlayerSlots): void {
   screen = 'lobby';
   slots = next;
-  renderer.setCharacters(picks, { rings: true, stage: 'above' });
+  const { loadouts } = save.data;
+  renderer.setCharacters(
+    loadouts.map((l) => l.cat),
+    { rings: true, stage: 'above', hats: loadouts.map((l) => l.hat) },
+  );
   menu.show(
-    lobbyScreen(slots, picks),
+    lobbyScreen(slots, save.data, rows),
     (action) => {
-      const [name, slot] = action.split(':');
-      if (name === 'previous') changeCat(Number(slot), -1);
-      else if (name === 'next') changeCat(Number(slot), 1);
+      const [name, slot, row] = action.split(':');
+      if (name === 'previous' || name === 'next') changeInLobby(Number(slot), row as LoadoutRow, name === 'next' ? 1 : -1);
       else if (name === 'start') startRun();
       else showTitle();
     },
@@ -106,8 +216,9 @@ function showLobby(next: PlayerSlots): void {
   );
 }
 
-function changeCat(slot: number, by: number): void {
-  picks[slot] = CATS[(CATS.indexOf(picks[slot]) + by + CATS.length) % CATS.length];
+function changeInLobby(slot: number, row: LoadoutRow, by: number): void {
+  changeLoadout(slot, row, by);
+  rows[slot] = row;
   showLobby(slots);
 }
 
@@ -116,30 +227,42 @@ function updateLobby(sampled: Sampled): void {
   for (const [device, c] of sampled) {
     const slot = slots.slotOf(device);
     if (c.back || c.menu) {
-      if (slot < 0) return showTitle();
+      if (slot < 0 || (c.menu && device === KEYBOARD)) return showTitle();
       slots.release(slot);
       showLobby(slots);
     } else if (c.confirm) {
       if (slot >= 0 && slots.full) return startRun();
       if (slots.claim(device) >= 0) showLobby(slots);
     } else if (slot >= 0 && c.navX) {
-      changeCat(slot, c.navX);
+      changeInLobby(slot, rows[slot], c.navX);
+    } else if (slot >= 0 && c.navY) {
+      const all = loadoutRows(save.data.unlocks);
+      rows[slot] = all[Math.min(all.length - 1, Math.max(0, all.indexOf(rows[slot]) + c.navY))];
+      showLobby(slots);
     }
   }
   if (slots.dropMissing(sampled)) showLobby(slots);
 }
 
 function startRun(): void {
+  payRun();
+  paid = 0;
   runsStarted++;
+  const { loadouts, modifiers } = save.data;
+  const chosen: Loadout[] = slots.owners.map((_, i) => loadouts[i]);
   run = new Run({
     seed: fixedSeed ?? (Math.random() * 2 ** 31) | 0,
-    players: slots.owners.map((_, i) => ({ character: picks[i] })),
+    players: chosen.map(({ cat, item }) => ({ character: cat, item })),
+    modifiers,
   });
   views = run.players.map(() => ({ yaw: Math.PI, pitch: 0.38 }));
   latched = run.players.map(() => ({ moveX: 0, moveZ: 0, jump: false, dodge: false }));
   manualLook = run.players.map(() => 0);
   accumulator = 0;
-  renderer.setCharacters(run.players.map((p) => p.character), { rings: run.players.length > 1 });
+  renderer.setCharacters(
+    chosen.map((l) => l.cat),
+    { rings: run.players.length > 1, hats: chosen.map((l) => l.hat) },
+  );
   hud.build(run);
   frames.reset();
   resume();
@@ -158,19 +281,18 @@ function captureMouse(): void {
 }
 
 function pause(focus?: string): void {
+  if (!run) return;
   if (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused') return;
   screen = 'paused';
+  goBack = resume;
   keyboard.releasePointer();
   menu.show(
-    pauseScreen(slots, cameraAssist),
+    pauseScreen(slots, run),
     (action) => {
       if (action === 'resume') resume();
       if (action === 'restart') startRun();
       if (action === 'quit') showTitle();
-      if (action === 'assist') {
-        cameraAssist = !cameraAssist;
-        pause('assist');
-      }
+      if (action === 'settings') showSettings(() => pause('settings'));
     },
     { focus },
   );
@@ -188,7 +310,7 @@ function updatePause(sampled: Sampled): void {
   slots.followActiveDevice(sampled);
   // The keyboard always works the menu, even when both players use controllers.
   const controls = merge([slots.owned(sampled), sampled.get(KEYBOARD)!]);
-  if (controls.menu || controls.back) resume();
+  if (controls.menu || controls.back) goBack();
   else menu.navigate(controls);
 }
 
@@ -229,15 +351,17 @@ function updateLevelUp(active: Run, sampled: Sampled): void {
 
 function showResult(finished: Run): void {
   screen = 'result';
+  goBack = () => {};
   keyboard.releasePointer();
-  menu.show(resultScreen(finished), (action) => (action === 'restart' ? startRun() : showTitle()), { guardMs: 600 });
+  menu.show(resultScreen(finished, settle(finished)), (action) => (action === 'restart' ? startRun() : showTitle()), { guardMs: 600 });
 }
 
 function showVictory(finished: Run): void {
   screen = 'result';
+  goBack = () => {};
   keyboard.releasePointer();
   menu.show(
-    victoryScreen(finished),
+    victoryScreen(finished, settle(finished)),
     (action) => {
       if (action === 'restart') return startRun();
       if (action === 'quit') return showTitle();
@@ -252,9 +376,10 @@ function showVictory(finished: Run): void {
 
 /** Turns stick-space controls into world-space intent and moves the camera. */
 function steer(index: number, c: Controls, dt: number): void {
+  const { cameraAssist, cameraSpeed, invertY } = save.data.settings;
   const view = views[index];
-  view.yaw -= c.lookYaw;
-  view.pitch = Math.min(1.25, Math.max(-0.05, view.pitch - c.lookPitch));
+  view.yaw -= c.lookYaw * cameraSpeed;
+  view.pitch = Math.min(1.25, Math.max(-0.05, view.pitch - c.lookPitch * cameraSpeed * (invertY ? -1 : 1)));
   manualLook[index] = c.lookYaw || c.lookPitch ? 1.1 : Math.max(0, manualLook[index] - dt);
   const forwardX = Math.sin(view.yaw);
   const forwardZ = Math.cos(view.yaw);
@@ -377,16 +502,18 @@ document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && screen === 'playing') pause();
 });
 window.addEventListener('blur', () => pause());
+// Closing the page in the middle of a Run does not cost its Sardines.
+window.addEventListener('pagehide', payRun);
 window.addEventListener('gamepaddisconnected', (e) => devices.disconnected(e.gamepad.index));
 canvas.addEventListener('click', captureMouse);
 
 /** Text keeps its apparent size from a small window up to a large monitor. */
 const scaleUi = () => {
-  const scale = Math.max(0.75, Math.min(2.2, innerHeight / 820, innerWidth / 900));
+  const scale = Math.max(0.75, Math.min(2.2, innerHeight / 820, innerWidth / 900)) * (save.data.settings.largeText ? 1.2 : 1);
   document.documentElement.style.setProperty('--ui-scale', String(scale));
 };
 window.addEventListener('resize', scaleUi);
-scaleUi();
+applySettings();
 
 let last = performance.now();
 function frame(now: number): void {
@@ -402,7 +529,7 @@ function frame(now: number): void {
   else if (screen === 'lobby') updateLobby(sampled);
   else {
     const controls = merge(sampled.values());
-    if (screen === 'character' && (controls.back || controls.menu)) showTitle('solo');
+    if (controls.back || controls.menu) goBack();
     else menu.navigate(controls);
   }
   if (run) {
@@ -419,6 +546,8 @@ const diagnostics = {
   snapshot: () => ({
     screen,
     runsStarted,
+    save: structuredClone(save.data),
+    saveProblem: save.problem,
     slots: [...slots.owners],
     resources: renderer.resources(),
     frames: frames.summary(),
@@ -433,6 +562,7 @@ const diagnostics = {
       offers: run.offers.map((o) => ({ picked: o.picked, options: o.options.map((c) => ({ ...c })) })),
       kills: run.kills,
       endless: run.endless,
+      modifiers: [...run.modifiers],
       bossesBeaten: run.waves.bossesBeaten,
       boss: run.boss && { x: run.boss.x, z: run.boss.z, hp: run.boss.hp, maxHp: run.boss.maxHp, act: run.boss.act, next: run.boss.next },
       enemies: run.enemies.length,

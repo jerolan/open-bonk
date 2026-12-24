@@ -52,10 +52,8 @@ test('defeat and restart reset the Run without reloading or leaking resources', 
   expect(errors).toEqual([]);
 });
 
-test('pause freezes the Run and camera assist can be turned off', async ({ page }) => {
+test('pause freezes the Run', async ({ page }) => {
   await page.goto('?seed=3');
-  await page.getByRole('button', { name: /Camera assist: On/ }).click();
-  await expect(page.getByRole('button', { name: /Camera assist: Off/ })).toBeVisible();
   await startSolo(page);
   await until(page, (s) => s.run!.time > 0.2);
   await page.keyboard.press('KeyP');

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { CharacterId, Player } from '../sim/types.ts';
+import type { HatId } from '../unlocks.ts';
+import { addHat } from './hats.ts';
 import { retroMaterial, Sculpture } from './retro.ts';
 
 type FurPaint = (x: number, y: number, z: number) => number;
@@ -176,11 +178,12 @@ export class CatModel {
   private lean = 0;
 
   /** The accent marks whose cat this is in co-op, with a ring at its paws. */
-  constructor(readonly character: CharacterId, accent?: number) {
+  constructor(readonly character: CharacterId, accent?: number, hat?: HatId | null) {
     const look = LOOKS[character];
     const torso = new Sculpture().ball(0.5, look.body, { scale: [0.86 * look.bodyScale[0], 0.8 * look.bodyScale[1], 1.28 * look.bodyScale[2]] }, 2);
     const head = sculptHead(look);
     look.extras?.(torso, head);
+    if (hat) addHat(head, hat, look.headScale);
     const mesh = (geometry: THREE.BufferGeometry) => new THREE.Mesh(geometry, this.fur);
 
     this.rig = { torso: mesh(torso.build()), head: mesh(head.build()), tail: [], legs: [] };

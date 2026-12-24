@@ -1,4 +1,7 @@
 import type { UpgradeId } from '../sim/types.ts';
+import type { HatId } from '../unlocks.ts';
+
+export type IconId = UpgradeId | HatId | 'sardine';
 
 const INK: Record<string, string> = {
   k: '#1d1a2b',
@@ -15,7 +18,12 @@ const INK: Record<string, string> = {
 };
 
 /** Original 10x10 pixel art, one string per row. */
-const ART: Record<UpgradeId, string[]> = {
+const ART: Record<IconId, string[]> = {
+  sardine: ['..........', '..........', '....sss...', 's.sswwsss.', 'sssswwskss', '.sssssssss', 'ssswwwwsss', 's.sswwsss.', '....sss...', '..........'],
+  party: ['....gg....', '....gg....', '....pp....', '...pssp...', '...ssss...', '..pppppp..', '..ssssss..', '.pppppppp.', '.ssssssss.', 'pppppppppp'],
+  flower: ['...ww.....', '..wwww.ww.', '..wwwwwww.', '.wwwggwww.', 'wwwggggww.', 'wwwggggwww', '.wwwggwwww', '.wwwwwww..', '.ww.wwww..', '.....ww...'],
+  wizard: ['......vv..', '.....vvvv.', '....vvv.v.', '....vvv...', '...vvgvv..', '...vgggv..', '..vvvgvvv.', '..gggggggg', 'vvvvvvvvvv', '.vvvvvvvv.'],
+  crown: ['..........', '.r..rr..r.', '.g..gg..g.', '.gg.gg.gg.', '.gggggggg.', '.ggrggrgg.', '.gggggggg.', '.oooooooo.', '..........', '..........'],
   claws: ['.......w..', '..w...ww.w', '..w..ww.ww', '.ww..w..w.', '.w..ww.ww.', '.w..w..w..', 'ww.ww.ww..', 'w..w..w...', 'r..r..r...', '..........'],
   jabs: ['..........', 'ss.www....', '..wwwww...', 'sswpwpw.r.', '..wwwww...', 'ss.www....', '......www.', '.ss..wwwww', '.....wpwpw', '.ss...www.'],
   amulet: ['r........r', '.r......r.', '..r....r..', '...r..r...', '...gggg...', '..gwwggg..', '..gwggog..', '..ggggog..', '...goog...', '....gg....'],
@@ -40,10 +48,10 @@ const ART: Record<UpgradeId, string[]> = {
   shiny: ['....w.....', '....g.....', '...ggg....', '.w.ggg.w..', 'gggggggggg', '..gggggg..', '..gggggg..', '.ggg..ggg.', '.g......g.', '..........'],
 };
 
-const cache = new Map<UpgradeId, string>();
+const cache = new Map<IconId, string>();
 
 /** Markup for one icon. The name next to it carries the meaning. */
-export function icon(id: UpgradeId): string {
+export function icon(id: IconId): string {
   let url = cache.get(id);
   if (!url) {
     const canvas = document.createElement('canvas');

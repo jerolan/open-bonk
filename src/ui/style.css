@@ -36,7 +36,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .keys { margin-top: 18px; font-size: 14px; line-height: 1.9; text-shadow: 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink); }
 kbd { font: inherit; font-weight: 700; background: var(--paper); color: var(--ink); padding: 1px 7px; box-shadow: 0 2px 0 #b9ad87; text-shadow: none; }
 
-.center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, 92vw); max-height: 94vh; overflow: auto; }
+.center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, 92vw); max-height: calc(94vh / var(--ui-scale, 1)); overflow: auto; }
 .center h1 { font-size: 38px; line-height: 1; margin-bottom: 12px; color: var(--gold); }
 .center p { font-size: 15px; font-weight: 400; line-height: 1.5; margin-bottom: 16px; }
 .scrim { position: absolute; inset: 0; background: rgb(20 14 34 / 0.55); }
@@ -127,7 +127,38 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .build b { position: absolute; right: 1px; bottom: -2px; font-size: 12px; margin: 0; }
 
 /* Character choice */
+.trio { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.trio:empty { display: none; }
+.trio .btn { padding: 10px 11px; font-size: 15px; }
+.trio .btn small { font-size: 12px; margin: 0; }
+.title .notice { margin-top: 14px; padding: 12px 14px; font-size: 14px; font-weight: 400; line-height: 1.4; border-left: 6px solid var(--hot); }
+.challenge { margin: 12px 0; font-size: 14px; color: var(--ink); background: var(--gold); padding: 5px 10px; width: fit-content; }
+.center .challenge { font-weight: 700; margin: 0 0 14px; }
+.toggle[aria-pressed='true'] { background: #6a3f2a; border-color: var(--gold); }
+.payment { display: flex; gap: 12px; align-items: center; background: var(--ink); padding: 10px 12px; margin-bottom: 18px; }
+.payment .icon { width: 44px; height: 44px; flex: none; }
+.center .payment p { margin: 0; font-size: 14px; }
+.payment b { color: var(--gold); font-size: 18px; }
+
+/* Unlocks */
+.title.shop { width: min(560px, 92vw); max-height: calc(98vh / var(--ui-scale, 1)); overflow: auto; padding: 8px; }
+.shop h1 { font-size: 40px; line-height: 1; color: var(--gold); }
+.shop .lede { font-size: 14px; margin: 6px 0 12px; }
+.purse { font-size: 18px; display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.purse .icon { width: 28px; height: 28px; }
+.purse b { color: var(--gold); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.good { display: flex; gap: 10px; align-items: center; padding: 8px 10px; font-size: 16px; }
+.good .icon { width: 40px; height: 40px; padding: 4px; background: var(--ink); flex: none; }
+.good b, .good em { display: block; }
+.good small { margin: 1px 0 3px; font-size: 12px; }
+.good em { font-style: normal; font-size: 14px; color: var(--gold); }
+.good em span { color: var(--paper); font-weight: 400; }
+.good.dear { background: #2b2742; }
+.good.owned em { color: var(--leaf); }
+
 .select { width: min(460px, 88vw); }
+.title.select { max-height: calc(98vh / var(--ui-scale, 1)); overflow: auto; padding: 8px; }
 .select h1 { font-size: 44px; color: var(--gold); margin-bottom: 14px; }
 .select .btn { padding: 10px 14px; }
 .select .btn > b { font-size: 22px; color: var(--gold); }
@@ -135,7 +166,7 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .item .icon { width: 34px; height: 34px; padding: 3px; background: var(--ink); flex: none; }
 .item b, .item small { display: block; margin: 0; }
 .seat .item b { color: inherit; font-size: 14px; }
-.center.low { top: auto; bottom: 3vh; transform: translateX(-50%); max-height: 70vh; padding: 14px 20px 20px; }
+.center.low { top: auto; bottom: 3vh; transform: translateX(-50%); max-height: calc(70vh / var(--ui-scale, 1)); padding: 14px 20px 20px; }
 .center.low h1 { font-size: 28px; margin-bottom: 0; }
 .low .seats { margin: 12px 0 14px; }
 .low .seat { min-height: 172px; padding: 10px 14px; gap: 5px; }
@@ -144,4 +175,7 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .low .btn { padding-block: 9px; }
 .picker { display: flex; align-items: center; justify-content: space-between; }
 .picker strong { font-size: 24px; }
+.picker.item strong, .picker.hat strong { font-size: 16px; }
+.picker.item { margin: 0; gap: 0; }
+.picker.current { outline: 3px solid var(--seat); outline-offset: 1px; }
 .picker .btn { width: auto; padding: 4px 12px; }

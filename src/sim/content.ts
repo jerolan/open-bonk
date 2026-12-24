@@ -1,4 +1,4 @@
-import type { CharacterId, EnemyId, EvolutionId, InstantId, PassiveId, Stats, UpgradeId, WeaponId } from './types.ts';
+import type { CharacterId, EnemyId, EvolutionId, InstantId, ModifierId, PassiveId, Stats, UpgradeId, WeaponId } from './types.ts';
 
 export interface CharacterDef {
   name: string;
@@ -202,6 +202,24 @@ export const INSTANTS: Record<InstantId, UpgradeDef> = {
 };
 
 export const UPGRADES: Record<UpgradeId, UpgradeDef> = { ...WEAPONS, ...EVOLUTIONS, ...PASSIVES, ...INSTANTS };
+
+export interface ModifierDef {
+  name: string;
+  text: string;
+  /** Extra Sardines, as a fraction of what the Run earns anyway. */
+  bonus: number;
+  /** Multipliers on what the forest would send without it. */
+  quantity: number;
+  speed: number;
+  might: number;
+}
+
+/** Challenge Modifiers. None is needed to see or earn anything. */
+export const MODIFIERS: Record<ModifierId, ModifierDef> = {
+  crowded: { name: 'Rat Convention', text: 'Half again as many enemies.', bonus: 0.5, quantity: 1.5, speed: 1, might: 1 },
+  espresso: { name: 'Espresso Spill', text: 'Every enemy moves much faster.', bonus: 0.5, quantity: 1, speed: 1.3, might: 1 },
+  legday: { name: 'Leg Day', text: 'Enemies are tougher and hit harder.', bonus: 0.5, quantity: 1, speed: 1, might: 1.5 },
+};
 
 export interface EnemyDef {
   name: string;

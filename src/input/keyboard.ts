@@ -4,8 +4,6 @@ const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowR
 
 /** Keyboard and mouse, treated as one device. */
 export class KeyboardMouse {
-  sensitivity = 1;
-  invertY = false;
   private readonly held = new Set<string>();
   private readonly pressed = new Set<string>();
   private mouseX = 0;
@@ -60,8 +58,8 @@ export class KeyboardMouse {
     c.moveX = Number(on('KeyD', 'ArrowRight')) - Number(on('KeyA', 'ArrowLeft'));
     c.moveY = Number(on('KeyW', 'ArrowUp')) - Number(on('KeyS', 'ArrowDown'));
     const turn = Number(on('KeyE')) - Number(on('KeyQ'));
-    c.lookYaw = this.mouseX * 0.0024 * this.sensitivity + turn * 2.4 * dt;
-    c.lookPitch = -this.mouseY * 0.002 * this.sensitivity * (this.invertY ? -1 : 1);
+    c.lookYaw = this.mouseX * 0.0024 + turn * 2.4 * dt;
+    c.lookPitch = -this.mouseY * 0.002;
     c.jump = hit('Space');
     c.dodge = this.dodgeClick || hit('ShiftLeft', 'ShiftRight');
     c.confirm = hit('Enter', 'Space');

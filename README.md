@@ -30,6 +30,14 @@ Attacks are automatic.
 In Local Co-op, each player joins with their own device: two controllers, or one controller and the keyboard.
 Stand close to a Downed partner to revive them. Every further revival of the same player takes longer.
 
+## Between Runs
+
+Every Run pays Sardines, won or lost. They buy Unlocks: other Starting Items and hats, never a stronger cat.
+Challenges are optional, make a Run harder and pay more.
+
+Settings and progress stay in this browser, under the `open-bonk/save` key.
+If a save is damaged, the game recovers what it can and keeps the original as `open-bonk/save.broken-<timestamp>`.
+
 ## Verify
 
 ```sh

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Run } from '../sim/run.ts';
 import type { CharacterId, Gem } from '../sim/types.ts';
 import { createWorld } from '../sim/world.ts';
+import type { HatId } from '../unlocks.ts';
 import { CatModel } from './cat.ts';
 import { CreatureRenderer } from './creatures.ts';
 import { DiscoveryRenderer } from './discoveries.ts';
@@ -77,10 +78,10 @@ export class GameRenderer {
   }
 
   /** Creates the cats for a Run or a menu and releases the previous ones. */
-  setCharacters(characters: CharacterId[], { rings = false, stage = 'side' as Stage } = {}): void {
+  setCharacters(characters: CharacterId[], { rings = false, stage = 'side' as Stage, hats = [] as (HatId | null)[] } = {}): void {
     this.stage = stage;
     for (const cat of this.cats) cat.dispose();
-    this.cats = characters.map((id, i) => new CatModel(id, rings ? PLAYER_COLORS[i] : undefined));
+    this.cats = characters.map((id, i) => new CatModel(id, rings ? PLAYER_COLORS[i] : undefined, hats[i]));
     for (const cat of this.cats) this.scene.add(cat.root);
     this.effects.clear();
     this.shake.fill(0);

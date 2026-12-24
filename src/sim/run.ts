@@ -1,5 +1,5 @@
 import { behave, bites } from './behaviors.ts';
-import { CHARACTERS, ENEMIES, EVOLUTIONS } from './content.ts';
+import { CHARACTERS, ENEMIES, EVOLUTIONS, MODIFIERS } from './content.ts';
 import { Discoveries } from './discoveries.ts';
 import { SpatialGrid } from './grid.ts';
 import { Rng } from './rng.ts';
@@ -13,11 +13,13 @@ import {
   type Gem,
   type Hazard,
   type HazardKind,
+  type ModifierId,
   type Player,
   type PlayerInput,
   type RunEvent,
   type Shot,
   type UpgradeId,
+  type WeaponId,
 } from './types.ts';
 import { createWeapon, deriveStats, experienceFor, grant, passiveLevel, rollOffer, type LevelUpOffer } from './upgrades.ts';
 import { Waves } from './waves.ts';
@@ -28,7 +30,9 @@ export type RunPhase = 'active' | 'levelup' | 'defeat' | 'victory';
 
 export interface RunOptions {
   seed: number;
-  players: { character: CharacterId }[];
+  /** `item` replaces the Character's own Starting Item. */
+  players: { character: CharacterId; item?: WeaponId | null }[];
+  modifiers?: readonly ModifierId[];
 }
 
 const GRAVITY = 26;
@@ -54,6 +58,9 @@ const LEFT_BEHIND = 46;
  */
 export class Run {
   readonly seed: number;
+  readonly modifiers: readonly ModifierId[];
+  /** What the Challenge Modifiers multiply together. */
+  readonly challenge = { quantity: 1, speed: 1, might: 1 };
   readonly world: World = createWorld();
   readonly players: Player[];
   readonly enemies: Enemy[] = [];
@@ -87,10 +94,16 @@ export class Run {
 
   constructor(options: RunOptions) {
     this.seed = options.seed;
+    this.modifiers = [...new Set(options.modifiers)];
+    for (const id of this.modifiers) {
+      this.challenge.quantity *= MODIFIERS[id].quantity;
+      this.challenge.speed *= MODIFIERS[id].speed;
+      this.challenge.might *= MODIFIERS[id].might;
+    }
     this.combatRng = Rng.stream(options.seed, 'combat');
     this.lootRng = Rng.stream(options.seed, 'loot');
     this.upgradeRngs = options.players.map((_, i) => Rng.stream(options.seed, `upgrades${i}`));
-    this.players = options.players.map((p, i) => this.createPlayer(i, p.character, options.players.length));
+    this.players = options.players.map((p, i) => this.createPlayer(i, p.character, p.item ?? CHARACTERS[p.character].startingItem, options.players.length));
     this.waves = new Waves(this, options.seed);
     this.discoveries = new Discoveries(this, options.seed);
   }
@@ -140,16 +153,16 @@ export class Run {
 
   /** Enemies harden with time, never with the players' power, so a strong Build stays strong. */
   private get toughness(): number {
-    return 1 + this.minutes * 0.3 + this.minutes ** 2 * 0.04;
+    return (1 + this.minutes * 0.3 + this.minutes ** 2 * 0.04) * this.challenge.might;
   }
 
   /** Enemies also hit harder and move faster as the Run goes on. */
   private get menace(): number {
-    return 1 + this.minutes * 0.08;
+    return (1 + this.minutes * 0.08) * this.challenge.might;
   }
 
   get haste(): number {
-    return 1 + Math.min(0.35, this.minutes * 0.02);
+    return (1 + Math.min(0.35, this.minutes * 0.02)) * this.challenge.speed;
   }
 
   get experienceNeeded(): number {
@@ -236,7 +249,7 @@ export class Run {
     return enemy;
   }
 
-  private createPlayer(id: number, character: CharacterId, count: number): Player {
+  private createPlayer(id: number, character: CharacterId, item: WeaponId, count: number): Player {
     const def = CHARACTERS[character];
     const x = count > 1 ? (id - (count - 1) / 2) * 5 : 0;
     const y = this.world.height(x, 0);
@@ -268,7 +281,7 @@ export class Run {
       revival: 0,
       downs: 0,
       stats: deriveStats({ character, passives: {} }),
-      weapons: [createWeapon(def.startingItem)],
+      weapons: [createWeapon(item)],
       passives: {},
       kills: 0,
       damageDealt: 0,

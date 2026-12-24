@@ -7,6 +7,8 @@ export type PassiveId = 'catnip' | 'paws' | 'zoomies' | 'whiskers' | 'hiss' | 't
 export type InstantId = 'snack' | 'boo' | 'shiny';
 export type UpgradeId = WeaponId | EvolutionId | PassiveId | InstantId;
 export type EnemyId = 'rat' | 'bunny' | 'toadstool' | 'bear' | 'vacuum';
+/** An optional rule that makes a Run harder and more rewarding. */
+export type ModifierId = 'crowded' | 'espresso' | 'legday';
 /** What an enemy is busy with. Every dangerous move is announced by a `windup`. */
 export type EnemyAct = 'walk' | 'windup' | 'charge' | 'suck' | 'rest';
 

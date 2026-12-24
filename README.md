@@ -3,7 +3,7 @@
 A retro 3D survivorslike for the browser about very serious cats and very strong rats.
 Original code and art; no audio.
 
-**Play it at <https://jerolan.github.io/open-bonk/>** in a desktop browser, alone or with two players on one screen.
+**Play it at <https://jerolan.github.io/open-bonk/>** in a desktop browser, alone or with two players on one screen, or alone on a phone held sideways.
 
 ## Play locally
 
@@ -26,6 +26,8 @@ npm run preview   # http://localhost:4173/open-bonk/
 | Jump | Space | A |
 | Dodge | Shift or right click | B, X, RB or RT |
 | Pause | Esc or P | Menu |
+
+On a touchscreen, the left thumb moves from wherever it lands and the right one turns the camera. Jump, Dodge and Pause are buttons.
 
 Attacks are automatic.
 
@@ -51,4 +53,5 @@ npm run verify                                  # production build, rules, brows
 - `src/sim` holds the rules. It has no rendering, DOM or device code, and a seed plus inputs reproduces a Run.
 - `src/render`, `src/input` and `src/ui` present the Run and turn devices into inputs.
 - `?seed=7` fixes the layout of enemies. `?speed=8` fast-forwards for regression checks only; it is not evidence of real-time performance.
+- `?report` adds a **Frame report** button to the pause and result screens, for devices without a console. It covers the last minute of play, and copies to the clipboard without sending anything.
 - `openBonk.snapshot()` in the browser console reports the Run, GPU resources and frame times.

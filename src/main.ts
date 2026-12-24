@@ -13,8 +13,9 @@ import { Run } from './sim/run.ts';
 import { STEP, type CharacterId, type PlayerInput, type EnemyId, type HazardKind, type ModifierId, type UpgradeId, type WeaponId } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
 import { LevelUpLayer } from './ui/levelup.ts';
-import { MenuLayer } from './ui/menu.ts';
+import { clock, MenuLayer } from './ui/menu.ts';
 import { challengesScreen, changeSetting, settingsScreen, unlocksScreen } from './ui/home-screens.ts';
+import { ReportPanel } from './ui/report.ts';
 import { characterScreen, loadoutRows, lobbyScreen, pauseScreen, resultScreen, titleScreen, victoryScreen, type LoadoutRow, type Payment } from './ui/screens.ts';
 import { TouchControls } from './ui/touch-controls.ts';
 import { HATS, rewardFor, UNLOCKS, type HatId } from './unlocks.ts';
@@ -39,6 +40,8 @@ const levelUp = new LevelUpLayer(overlay, chooseUpgrade);
 const hud = new Hud(document.querySelector('#hud')!);
 const frames = new FrameStats();
 const autoQuality = new AutoQuality();
+/** Frame figures for devices without a console: `?report`. */
+const report = params.has('report') ? new ReportPanel(writeReport) : undefined;
 const save = new SaveFile(() => localStorage, freshSave(matchMedia('(prefers-reduced-motion: reduce)').matches));
 
 /** The Challenges this page shows. Another tab may save others, but never changes a Run about to start here. */
@@ -66,6 +69,8 @@ function enter(next: Screen): void {
   screen = next;
   touch.listen(next === 'playing' && slots.owners.length === 1);
   for (const input of latched) input.jump = input.dodge = false;
+  if (next === 'playing') frames.interrupt();
+  report?.offer(next === 'paused' || next === 'result');
 }
 
 // --- Screens ----------------------------------------------------------------
@@ -596,7 +601,7 @@ function frame(now: number): void {
   } else {
     renderer.renderShowcase(dt);
   }
-  if (screen === 'playing') frames.record(interval, performance.now() - started);
+  if (screen === 'playing' && run) frames.record(interval, performance.now() - started, run.enemies.length, detailLevel());
   watchQuality(interval);
 }
 
@@ -655,6 +660,28 @@ const diagnostics = {
   }),
 };
 export type Diagnostics = typeof diagnostics;
+
+declare const __COMMIT__: string;
+
+function writeReport(): string {
+  const { frames: f, run: r, canvas: size, detail, slots: owners, save: saved } = diagnostics.snapshot();
+  if (!r) return '';
+  const steps = f.detail.min === f.detail.max ? `${f.detail.min}` : `${f.detail.min} to ${f.detail.max}`;
+  return `Open Bonk ${__COMMIT__}, ${new Date().toISOString()}
+${navigator.userAgent}
+Screen ${window.screen.width}x${window.screen.height} @${devicePixelRatio}, window ${innerWidth}x${innerHeight}, canvas ${size.join('x')}, touch points ${navigator.maxTouchPoints}
+
+Run: seed ${r.seed}, speed ${speed}x, ${r.players[0].character}, played by ${owners.join(' and ')}
+At ${clock(r.time)}: ${r.phase}${r.endless ? ' (Endless)' : ''}, level ${r.level}, bosses beaten ${r.bossesBeaten}, ${r.enemies} enemies, ${saved.sardines} Sardines saved
+Graphics: ${saved.settings.quality}, detail step ${detail} (0 is full)
+
+Last ${f.seconds} s of play, ${f.frames} frames, without pauses or the first frame after them
+Enemies ${f.enemies.min} to ${f.enemies.max}, mean ${f.enemies.mean}; detail step ${steps}
+${f.fps} FPS
+Frame ms: p50 ${f.interval.p50}, p95 ${f.interval.p95}, p99 ${f.interval.p99}, max ${f.interval.max}
+Work ms: p50 ${f.work.p50}, p95 ${f.work.p95}, p99 ${f.work.p99}, max ${f.work.max}
+Over 17.67 ms: ${(f.overBudget * 100).toFixed(2)}%`;
+}
 Object.assign(window, { openBonk: diagnostics });
 
 showTitle();

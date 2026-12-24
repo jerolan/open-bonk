@@ -104,6 +104,41 @@ test('touch: portrait asks to rotate, then thumbs start a Run, move and stop', a
   expect(errors).toEqual([]);
 });
 
+test('touch: the frame report is opt-in, and describes play without the pauses', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const report = page.getByRole('button', { name: 'Frame report' });
+  const pauseRun = async () => {
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    await until(page, (s) => s.screen === 'paused');
+  };
+  await page.goto('?seed=3');
+  await tapSolo(page);
+  await pauseRun();
+  await expect(report).toHaveCount(0);
+
+  await page.goto('?seed=3&report');
+  await expect(report).toBeHidden();
+  await tapSolo(page);
+  await expect(report).toBeHidden();
+  await until(page, (s) => s.frames.frames > 20);
+  await pauseRun();
+  const { frames, run } = await snapshot(page);
+  await report.tap();
+  await expect(page.locator('#report').getByRole('status')).toHaveText(/^Copied/);
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/^Open Bonk [0-9a-f]{7,}/);
+  for (const part of ['iPhone', 'seed 3, speed 1x, taiga, played by touch', `${run!.enemies} enemies`, 'Graphics: auto', `${frames.frames} frames`, `${frames.fps} FPS`, `p99 ${frames.interval.p99}`]) {
+    expect(text).toContain(part);
+  }
+  await page.getByRole('button', { name: 'Close' }).tap();
+
+  // Waiting in the pause adds nothing to the sample, and playing on hides the report.
+  await page.waitForTimeout(500);
+  expect((await snapshot(page)).frames).toEqual(frames);
+  await page.getByRole('button', { name: 'Resume' }).tap();
+  await expect(report).toBeHidden();
+});
+
 test('touch: turning the phone upright pauses the Run and drops the stick', async ({ page }) => {
   await page.goto('?seed=3');
   await tapSolo(page);

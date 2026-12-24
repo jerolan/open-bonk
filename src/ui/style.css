@@ -237,3 +237,11 @@ body:has(.levelup) .toasts { visibility: hidden; }
 #rotate i { width: 62px; height: 108px; border: 7px solid var(--paper); border-radius: 12px; animation: turn 2.4s steps(6) infinite; }
 @keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
 @media (prefers-reduced-motion: reduce) { #rotate i { animation: none; } }
+
+/* Opt-in frame report */
+#report { position: fixed; left: calc(10px + var(--safe-left)); bottom: calc(10px + var(--safe-bottom)); }
+#report[hidden], #report [hidden] { display: none; }
+#report .btn { width: auto; font-size: 13px; padding: 12px 14px; }
+#report div { position: fixed; inset: 0; overflow: auto; background: var(--ink); padding: calc(12px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left)); display: grid; gap: 8px; align-content: start; font-size: 13px; }
+#report p { color: var(--gold); }
+#report pre { font: inherit; font-size: 12px; font-weight: 400; line-height: 1.4; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }

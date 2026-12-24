@@ -12,9 +12,17 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--ink); }
 button { font: inherit; color: inherit; cursor: pointer; }
-#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: block; image-rendering: pixelated; }
+/* Everything readable stays clear of notches; the world and the scrims do not have to. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
 #hud, #overlay { position: fixed; inset: 0; pointer-events: none; zoom: var(--ui-scale, 1); }
-#overlay > * { pointer-events: auto; }
+#hud, #overlay { inset: calc(var(--safe-top) / var(--ui-scale, 1)) calc(var(--safe-right) / var(--ui-scale, 1)) calc(var(--safe-bottom) / var(--ui-scale, 1)) calc(var(--safe-left) / var(--ui-scale, 1)); }
+#overlay > * { pointer-events: auto; touch-action: manipulation; }
 
 .outlined { text-shadow: -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 2px 2px 0 var(--ink), 0 4px 0 var(--ink); }
 
@@ -39,7 +47,7 @@ kbd { font: inherit; font-weight: 700; background: var(--paper); color: var(--in
 .center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, 92vw); max-height: calc(94vh / var(--ui-scale, 1)); overflow: auto; }
 .center h1 { font-size: 38px; line-height: 1; margin-bottom: 12px; color: var(--gold); }
 .center p { font-size: 15px; font-weight: 400; line-height: 1.5; margin-bottom: 16px; }
-.scrim { position: absolute; inset: 0; background: rgb(20 14 34 / 0.55); }
+.scrim { position: fixed; inset: 0; background: rgb(20 14 34 / 0.55); }
 .tally { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; margin-bottom: 20px; font-size: 16px; }
 .tally dd { color: var(--gold); text-align: right; }
 
@@ -179,3 +187,42 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .picker.item { margin: 0; gap: 0; }
 .picker.current { outline: 3px solid var(--seat); outline-offset: 1px; }
 .picker .btn { width: auto; padding: 4px 12px; }
+
+/* Touch: thumbs own the lower corners, so the readouts move up. */
+#touch { position: fixed; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#touch[hidden], #touch [hidden] { display: none; }
+.stick { position: absolute; left: calc(var(--reach) * -1); top: calc(var(--reach) * -1); width: calc(var(--reach) * 2); height: calc(var(--reach) * 2); border: 4px solid rgb(255 246 220 / 0.55); border-radius: 50%; background: rgb(29 26 43 / 0.28); }
+.stick i { position: absolute; inset: 27%; border-radius: 50%; background: rgb(255 246 220 / 0.85); border: 4px solid var(--ink); }
+.touch-play .vitals { top: 50px; bottom: auto; width: min(230px, 40%); display: flex; flex-direction: column; }
+.touch-play .vitals b { display: none; }
+.touch-play .vitals .build b { display: block; }
+.touch-play .build { order: 1; margin: 8px 0 0; }
+.touch-play .finder { top: 86px; bottom: auto; }
+.touch-play .hint { bottom: 24px; }
+.thumbs { display: none; }
+@media (pointer: coarse) {
+  .keys { display: none; }
+  .thumbs { display: block; }
+}
+
+/* A phone on its side: little height, plenty of width. */
+@media (max-height: 480px) {
+  .title { top: 0; bottom: 0; transform: none; height: fit-content; margin-block: auto; max-height: 100%; overflow: auto; padding: 8px; }
+  .title.select, .title.shop { max-height: 100%; }
+  .logo { font-size: 58px; margin-bottom: 10px; }
+  .title .lede { font-size: 14px; margin-bottom: 12px; }
+  .title .keys { margin-top: 10px; }
+  /* Every cat fits without scrolling. */
+  .title.select { width: min(600px, 100%); }
+  .select h1 { font-size: 34px; margin-bottom: 8px; }
+  .select .stack { grid-template-columns: 1fr 1fr; }
+  .select .trio, .select .stack > [data-action='back'] { grid-column: 1 / -1; }
+  body:has(.levelup) .clock { visibility: hidden; }
+}
+
+#rotate { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 34px; padding: 30px; text-align: center; background: var(--ink); font-size: 16px; font-weight: 400; touch-action: none; }
+#rotate[hidden] { display: none; }
+#rotate b { display: block; font-size: 26px; color: var(--gold); margin-bottom: 8px; }
+#rotate i { width: 62px; height: 108px; border: 7px solid var(--paper); border-radius: 12px; animation: turn 2.4s steps(6) infinite; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
+@media (prefers-reduced-motion: reduce) { #rotate i { animation: none; } }

@@ -1,9 +1,10 @@
 import './ui/style.css';
 import { FrameStats } from './frame-stats.ts';
 import type { Controls } from './input/controls.ts';
-import { Devices, KEYBOARD, merge, type Sampled } from './input/devices.ts';
+import { Devices, KEYBOARD, merge, TOUCH, type Sampled } from './input/devices.ts';
 import { KeyboardMouse } from './input/keyboard.ts';
 import { PlayerSlots } from './input/slots.ts';
+import { TouchDevice } from './input/touch.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
 import { freshSave, SaveFile, type Loadout } from './save.ts';
@@ -14,6 +15,7 @@ import { LevelUpLayer } from './ui/levelup.ts';
 import { MenuLayer } from './ui/menu.ts';
 import { challengesScreen, changeSetting, settingsScreen, unlocksScreen } from './ui/home-screens.ts';
 import { characterScreen, loadoutRows, lobbyScreen, pauseScreen, resultScreen, titleScreen, victoryScreen, type LoadoutRow, type Payment } from './ui/screens.ts';
+import { TouchControls } from './ui/touch-controls.ts';
 import { HATS, rewardFor, UNLOCKS, type HatId } from './unlocks.ts';
 
 type Screen = 'title' | 'settings' | 'challenges' | 'unlocks' | 'character' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
@@ -27,7 +29,9 @@ const speed = Math.min(20, Math.max(1, Number(params.get('speed')) || 1));
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new GameRenderer(canvas);
 const keyboard = new KeyboardMouse(canvas);
-const devices = new Devices(keyboard, () => navigator.getGamepads?.() ?? []);
+const touch = new TouchDevice();
+const touchControls = new TouchControls(canvas, document.querySelector('#touch')!, touch);
+const devices = new Devices(keyboard, () => navigator.getGamepads?.() ?? [], touch);
 const overlay = document.querySelector<HTMLElement>('#overlay')!;
 const menu = new MenuLayer(overlay);
 const levelUp = new LevelUpLayer(overlay, chooseUpgrade);
@@ -55,11 +59,18 @@ let runsStarted = 0;
 /** Sardines already paid for the current Run. */
 let paid = 0;
 
+/** Every screen starts without input left over from the one before. */
+function enter(next: Screen): void {
+  screen = next;
+  touch.listen(next === 'playing' && slots.owners.length === 1);
+  for (const input of latched) input.jump = input.dodge = false;
+}
+
 // --- Screens ----------------------------------------------------------------
 
 function showTitle(focus?: string): void {
   payRun();
-  screen = 'title';
+  enter('title');
   goBack = () => {};
   run = undefined;
   hud.clear();
@@ -80,7 +91,7 @@ function showTitle(focus?: string): void {
 
 /** Opens from the title or from a paused Run, and returns there. */
 function showSettings(done: () => void, focus?: string): void {
-  if (!run) screen = 'settings';
+  if (!run) enter('settings');
   goBack = done;
   menu.show(
     settingsScreen(save.data.settings),
@@ -100,7 +111,7 @@ function applySettings(): void {
 }
 
 function showChallenges(focus?: string): void {
-  screen = 'challenges';
+  enter('challenges');
   goBack = () => showTitle('challenges');
   menu.show(
     challengesScreen(challenges),
@@ -117,7 +128,7 @@ function showChallenges(focus?: string): void {
 }
 
 function showUnlocks(focus?: string): void {
-  screen = 'unlocks';
+  enter('unlocks');
   goBack = () => showTitle('unlocks');
   menu.show(
     unlocksScreen(save.data),
@@ -163,12 +174,13 @@ function changeLoadout(slot: number, row: LoadoutRow, by: number): void {
 }
 
 function showCharacters(focus = `pick:${save.data.loadouts[0].cat}`): void {
-  screen = 'character';
+  enter('character');
   goBack = () => showTitle('solo');
   menu.show(
     characterScreen(shown()),
     (action) => {
       const [name, value, row] = action.split(':');
+      if (name === 'back') return goBack();
       if (name === 'next') {
         changeLoadout(0, row as LoadoutRow, 1);
         poseCat(posing);
@@ -176,12 +188,17 @@ function showCharacters(focus = `pick:${save.data.loadouts[0].cat}`): void {
       }
       save.update(({ loadouts }) => (loadouts[0].cat = value as CharacterId));
       slots = new PlayerSlots(1);
-      slots.claim(KEYBOARD);
+      slots.claim(touching ? TOUCH : KEYBOARD);
       startRun();
     },
     { focus },
   );
 }
+
+/** Whether the last thing pressed was the screen, rather than a mouse or a key. */
+let touching = false;
+window.addEventListener('pointerdown', (e) => (touching = e.pointerType !== 'mouse'), { capture: true });
+window.addEventListener('keydown', () => (touching = false), { capture: true });
 
 let posing: CharacterId = 'taiga';
 function poseCat(cat: CharacterId): void {
@@ -201,7 +218,7 @@ overlay.addEventListener('pointerover', (e) => {
 });
 
 function showLobby(next: PlayerSlots): void {
-  screen = 'lobby';
+  enter('lobby');
   slots = next;
   const { loadouts } = save.data;
   renderer.setCharacters(
@@ -274,7 +291,7 @@ function startRun(): void {
 
 function resume(): void {
   if (run?.phase === 'levelup') return showLevelUp(run);
-  screen = 'playing';
+  enter('playing');
   menu.close();
   keyboard.release();
   captureMouse();
@@ -287,7 +304,7 @@ function captureMouse(): void {
 function pause(focus?: string): void {
   if (!run) return;
   if (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused') return;
-  screen = 'paused';
+  enter('paused');
   goBack = resume;
   keyboard.releasePointer();
   menu.show(
@@ -319,7 +336,7 @@ function updatePause(sampled: Sampled): void {
 }
 
 function showLevelUp(active: Run): void {
-  screen = 'levelup';
+  enter('levelup');
   keyboard.releasePointer();
   levelUp.open(active, slots);
 }
@@ -329,7 +346,7 @@ function chooseUpgrade(player: number, index: number): void {
   const { level } = run;
   if (!run.choose(player, index)) return;
   if (run.phase === 'active') {
-    screen = 'playing';
+    enter('playing');
     menu.close();
     captureMouse();
   } else if (run.level > level) {
@@ -354,14 +371,14 @@ function updateLevelUp(active: Run, sampled: Sampled): void {
 }
 
 function showResult(finished: Run): void {
-  screen = 'result';
+  enter('result');
   goBack = () => {};
   keyboard.releasePointer();
   menu.show(resultScreen(finished, settle(finished)), (action) => (action === 'restart' ? startRun() : showTitle()), { guardMs: 600 });
 }
 
 function showVictory(finished: Run): void {
-  screen = 'result';
+  enter('result');
   goBack = () => {};
   keyboard.releasePointer();
   menu.show(
@@ -511,6 +528,17 @@ window.addEventListener('pagehide', payRun);
 window.addEventListener('gamepaddisconnected', (e) => devices.disconnected(e.gamepad.index));
 canvas.addEventListener('click', captureMouse);
 
+const rotate = document.querySelector<HTMLElement>('#rotate')!;
+const upright = matchMedia('(orientation: portrait)');
+const coarse = matchMedia('(pointer: coarse)');
+/** Phones play in landscape. Turning one upright covers everything, and the Run waits behind it. */
+function mustRotate(): boolean {
+  const gate = upright.matches && (coarse.matches || slots.owners[0] === TOUCH);
+  if (gate && rotate.hidden) pause();
+  rotate.hidden = !gate;
+  return gate;
+}
+
 /** Text keeps its apparent size from a small window up to a large monitor. */
 const scaleUi = () => {
   const scale = Math.max(0.75, Math.min(2.2, innerHeight / 820, innerWidth / 900)) * (save.data.settings.largeText ? 1.2 : 1);
@@ -527,7 +555,9 @@ function frame(now: number): void {
   const dt = Math.min(0.1, interval / 1000);
   const started = performance.now();
   const sampled = devices.sample(dt);
-  if (screen === 'playing' && run) play(run, sampled, dt);
+  // Behind the orientation gate no device can press anything.
+  if (mustRotate()) touch.clear();
+  else if (screen === 'playing' && run) play(run, sampled, dt);
   else if (screen === 'levelup' && run) updateLevelUp(run, sampled);
   else if (screen === 'paused') updatePause(sampled);
   else if (screen === 'lobby') updateLobby(sampled);
@@ -536,6 +566,9 @@ function frame(now: number): void {
     if (controls.back || controls.menu) goBack();
     else menu.navigate(controls);
   }
+  const touchPlays = !!run && slots.owners[0] === TOUCH;
+  document.body.classList.toggle('touch-play', touchPlays);
+  touchControls.update(touchPlays && screen === 'playing');
   if (run) {
     hud.update(run, views, dt);
     renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);

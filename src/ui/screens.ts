@@ -22,6 +22,7 @@ export const titleScreen = (save: SaveData, problem: SaveProblem | null) => `<ma
     </div>
   </div>
   ${saveNotice(problem)}
+  <p class="keys outlined thumbs">Left thumb: slide anywhere to move<br />Attacks are automatic.</p>
   <p class="keys outlined"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> or <kbd>Q</kbd> <kbd>E</kbd> camera<br /><kbd>Space</kbd> jump · <kbd>Shift</kbd> dodge · <kbd>Esc</kbd> pause<br />Controller: sticks, <kbd>A</kbd> jump, <kbd>B</kbd> dodge<br />Attacks are automatic.</p>
 </main>`;
 
@@ -54,6 +55,7 @@ export const characterScreen = ({ loadouts: [mine], unlocks, modifiers }: SaveDa
       .filter((row) => row !== 'cat')
       .map((row) => `<button class="btn" data-action="next:0:${row}"><small>${row === 'item' ? 'Starts with' : 'Wears'}</small>${rowText(row, mine)}${row === 'item' && mine.item ? `<small>${WEAPONS[mine.item].levels[0]}</small>` : ''}</button>`)
       .join('')}</div>
+    <button class="btn" data-action="back">Back</button>
   </div>
   ${activeChallenges(modifiers)}
   <p class="keys outlined">Every cat can find every Weapon later.<br /><kbd>Backspace</kbd> or <kbd>B</kbd> to go back</p>

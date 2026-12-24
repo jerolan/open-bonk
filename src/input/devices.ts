@@ -1,9 +1,11 @@
 import { neutral, type Controls } from './controls.ts';
 import { GamepadDevice, type PadState } from './gamepad.ts';
 
-/** `keyboard`, or one connection of one controller. A reconnected controller gets a new id. */
+/** `keyboard`, `touch`, or one connection of one controller. A reconnected controller gets a new id. */
 export type DeviceId = string;
 export const KEYBOARD: DeviceId = 'keyboard';
+/** Plays solo only: it never confirms, so it cannot claim a slot. */
+export const TOUCH: DeviceId = 'touch';
 
 /** What every device wants this frame. */
 export type Sampled = ReadonlyMap<DeviceId, Controls>;
@@ -19,6 +21,7 @@ export class Devices {
   constructor(
     private readonly keyboard: { sample(dt: number): Controls },
     private readonly readPads: () => Pads,
+    private readonly touch?: { sample(): Controls },
   ) {}
 
   /** The browser may reuse an index for another controller, so the old id ends here. */
@@ -28,6 +31,7 @@ export class Devices {
 
   sample(dt: number): Sampled {
     const sampled = new Map<DeviceId, Controls>([[KEYBOARD, this.keyboard.sample(dt)]]);
+    if (this.touch) sampled.set(TOUCH, this.touch.sample());
     const present = new Set<number>();
     for (const pad of this.readPads()) {
       if (!pad?.connected || pad.buttons.length < 10) continue;
@@ -48,7 +52,7 @@ export class Devices {
 }
 
 export const deviceName = (id: DeviceId) =>
-  id === KEYBOARD ? 'Keyboard and mouse' : `Controller ${id.slice(3, id.indexOf('#'))}`;
+  id === KEYBOARD ? 'Keyboard and mouse' : id === TOUCH ? 'Touchscreen' : `Controller ${id.slice(3, id.indexOf('#'))}`;
 
 export const isActive = (c: Controls) =>
   c.jump || c.dodge || c.confirm || c.menu || c.moveX !== 0 || c.moveY !== 0 || c.lookYaw !== 0 || c.lookPitch !== 0;

@@ -68,9 +68,12 @@ export class MenuLayer {
       const to = b.getBoundingClientRect();
       const x = to.left + to.width / 2 - (from.left + from.width / 2);
       const y = to.top + to.height / 2 - (from.top + from.height / 2);
-      const along = x * dx + y * dy;
-      if (along < 4) continue;
-      const score = along + Math.abs(dx ? y : x) * 2;
+      const gapX = Math.abs(x) - (to.width + from.width) / 2;
+      const gapY = Math.abs(y) - (to.height + from.height) / 2;
+      // Only buttons entirely on that side count, so a wide one below is never "to the right".
+      if (x * dx + y * dy <= 0 || (dx ? gapX : gapY) < -8) continue;
+      const [along, aside, offset] = dx ? [gapX, gapY, y] : [gapY, gapX, x];
+      const score = along + Math.max(0, aside) * 2 + Math.abs(offset) / 10;
       if (score < bestScore) {
         bestScore = score;
         best = b;

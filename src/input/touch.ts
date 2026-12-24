@@ -1,0 +1,76 @@
+import { neutral, type Controls } from './controls.ts';
+
+/** Thumb travel from rest to full speed, in CSS pixels. */
+export const STICK_REACH = 56;
+const DEAD_ZONE = 0.16;
+
+/** What a finger does is decided where it lands, and stays so until it lifts. */
+export type TouchPart = 'move';
+
+interface Contact {
+  part: TouchPart;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+}
+
+/** The touchscreen as one input device. Knows fingers, not elements. */
+export class TouchDevice {
+  private readonly contacts = new Map<number, Contact>();
+  private listening = false;
+
+  /** Only play listens. Either way, every finger already down is forgotten. */
+  listen(on: boolean): void {
+    this.listening = on;
+    this.clear();
+  }
+
+  clear(): void {
+    this.contacts.clear();
+  }
+
+  press(id: number, part: TouchPart, x: number, y: number): void {
+    // One finger per part: a resting palm cannot fight the thumb.
+    if (!this.listening || this.holding(part)) return;
+    this.contacts.set(id, { part, startX: x, startY: y, x, y });
+  }
+
+  move(id: number, x: number, y: number): void {
+    const contact = this.contacts.get(id);
+    if (!contact) return;
+    contact.x = x;
+    contact.y = y;
+  }
+
+  release(id: number): void {
+    this.contacts.delete(id);
+  }
+
+  /** Where the floating stick is and how far it leans, from -1 to 1 and +y down. */
+  stick(): { x: number; y: number; leanX: number; leanY: number } | null {
+    const contact = this.holding('move');
+    if (!contact) return null;
+    const dx = (contact.x - contact.startX) / STICK_REACH;
+    const dy = (contact.y - contact.startY) / STICK_REACH;
+    const limit = Math.max(1, Math.hypot(dx, dy));
+    return { x: contact.startX, y: contact.startY, leanX: dx / limit, leanY: dy / limit };
+  }
+
+  sample(): Controls {
+    const c = neutral();
+    const stick = this.stick();
+    const length = stick ? Math.hypot(stick.leanX, stick.leanY) : 0;
+    if (stick && length > DEAD_ZONE) {
+      const scale = (length - DEAD_ZONE) / (1 - DEAD_ZONE) / length;
+      c.moveX = stick.leanX * scale;
+      c.moveY = 0 - stick.leanY * scale;
+    }
+    return c;
+  }
+
+  private holding(part: TouchPart): Contact | undefined {
+    for (const contact of this.contacts.values()) if (contact.part === part) return contact;
+    return undefined;
+  }
+}

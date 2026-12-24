@@ -3,6 +3,8 @@
 A retro 3D survivorslike for the browser about very serious cats and very strong rats.
 Original code and art; no audio.
 
+**Play it at <https://jerolan.github.io/open-bonk/>** in a desktop browser, alone or with two players on one screen.
+
 ## Play locally
 
 Requires Node 24 (`mise install` picks the pinned version).

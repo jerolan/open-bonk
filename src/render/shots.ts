@@ -13,6 +13,8 @@ interface Shape {
   toScale?: boolean;
   /** Dissolves this close to the camera, so it never hides the cat. */
   fadeNear?: number;
+  /** Share of it that is see-through. */
+  sheer?: number;
   tumble?: boolean;
   /** Offset from its center, for things that stand or lie on the ground. */
   lift?: number;
@@ -66,17 +68,20 @@ const SHAPES: Partial<Record<ShotLook, Shape>> = {
     },
   },
   tornado: {
-    size: 1,
+    size: 0.85,
     toScale: true,
+    fadeNear: 11,
+    sheer: 0.4,
     lift: -0.7,
     spin: 13,
-    glow: 0x334455,
+    glow: 0x223344,
     build: () => {
       const funnel = new Sculpture();
       for (let i = 0; i < 6; i++) {
         const y = 0.15 + i * 0.36;
         const r = 0.22 + i * 0.16;
-        funnel.tube(r + 0.1, r, 0.2, 7, i % 2 ? 0xffffff : 0x9fd8ee, { at: [Math.sin(i * 1.3) * 0.12, y, Math.cos(i * 1.3) * 0.12], rotate: [0.12, i, 0.1] });
+        // Open rings: a solid funnel would hide the cat and the crowd behind it.
+        funnel.add(new THREE.TorusGeometry(r, 0.075, 4, 9), i % 2 ? 0xd8f0f8 : 0x7fc4e0, { at: [Math.sin(i * 1.3) * 0.12, y, Math.cos(i * 1.3) * 0.12], rotate: [Math.PI / 2 + 0.12, 0.1, i] });
       }
       // Four claws caught in the wind.
       for (let i = 0; i < 4; i++) funnel.cone(0.1, 0.45, 4, 0xff9a3c, { at: [Math.sin(i * 1.57) * 0.95, 0.6 + i * 0.35, Math.cos(i * 1.57) * 0.95], rotate: [1.4, i * 1.57, 0] });
@@ -111,7 +116,7 @@ export class ShotRenderer {
 
   constructor() {
     for (const [id, shape] of Object.entries(SHAPES) as [ShotLook, Shape][]) {
-      const material = retroMaterial({ fadeNear: shape.fadeNear });
+      const material = retroMaterial({ fadeNear: shape.fadeNear, sheer: shape.sheer });
       material.emissive.set(shape.glow ?? 0x3a3a3a);
       const mesh = new THREE.InstancedMesh(shape.build().build(), material, LIMIT);
       mesh.frustumCulled = false;

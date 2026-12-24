@@ -8,6 +8,8 @@ interface RetroOptions {
   map?: THREE.Texture;
   /** Dissolves geometry close to the camera so trees never hide the Character. */
   fadeNear?: number;
+  /** Share of pixels always left out, so whatever is behind stays visible. */
+  sheer?: number;
   color?: THREE.ColorRepresentation;
   transparent?: boolean;
   opacity?: number;
@@ -24,6 +26,7 @@ export function retroMaterial(options: RetroOptions = {}): THREE.MeshLambertMate
     opacity: options.opacity ?? 1,
   });
   const fade = options.fadeNear ?? 0;
+  const sheer = options.sheer ?? 0;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.snapResolution = snapResolution;
     shader.vertexShader = shader.vertexShader
@@ -36,18 +39,18 @@ export function retroMaterial(options: RetroOptions = {}): THREE.MeshLambertMate
           gl_Position.xy = snapped * gl_Position.w;
         }`,
       );
-    if (fade > 0) {
+    if (fade > 0 || sheer > 0) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
-        float nearness = clamp((vViewPosition.z - ${(fade * 0.55).toFixed(2)}) / ${(fade * 0.45).toFixed(2)}, 0.0, 1.0);
+        float nearness = clamp((vViewPosition.z - ${(fade * 0.55).toFixed(2)}) / ${(fade * 0.45 + 0.001).toFixed(3)}, 0.0, 1.0) * ${(1 - sheer).toFixed(2)};
         vec2 cell = mod(gl_FragCoord.xy, 4.0);
         float dither = fract(dot(floor(cell), vec2(0.5, 0.3125)) + 0.0625);
         if (nearness < 1.0 && nearness <= dither) discard;`,
       );
     }
   };
-  material.customProgramCacheKey = () => `retro-${fade}`;
+  material.customProgramCacheKey = () => `retro-${fade}-${sheer}`;
   return material;
 }
 

@@ -3,6 +3,9 @@ import * as THREE from 'three';
 const PARTICLES = 700;
 const DIGITS = 480;
 const ARCS = 48;
+/** Damage numbers this close together, this soon, would only cover each other. */
+const NUMBER_GAP = 1.5;
+const NUMBER_PAUSE = 0.3;
 
 interface Particle {
   x: number;
@@ -38,6 +41,8 @@ export class Effects {
   private readonly digitData: THREE.InstancedBufferAttribute;
   private readonly digitColor: THREE.InstancedBufferAttribute;
   private nextDigit = 0;
+  private readonly numbers = Array.from({ length: 24 }, () => ({ x: 0, z: 0, at: -100, big: false }));
+  private nextNumber = 0;
   private time = 0;
   private readonly dummy = new THREE.Object3D();
   private readonly tint = new THREE.Color();
@@ -98,6 +103,7 @@ export class Effects {
             if (age > 0.75) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             vec4 view = viewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
             float pop = data.z * (age < 0.08 ? 0.6 + age * 8.0 : 1.24 - min(age, 0.4) * 0.6) * (age > 0.6 ? (0.75 - age) / 0.15 : 1.0);
+            pop *= min(1.0, -view.z / 10.0); // Never larger on screen than at the cat's distance.
             view.xy += vec2((position.x * 0.8 + data.y * 0.62) * pop, position.y * pop + age * 1.8);
             gl_Position = projectionMatrix * view;
           }`,
@@ -147,6 +153,10 @@ export class Effects {
   }
 
   number(x: number, y: number, z: number, amount: number, big: boolean): void {
+    // Crowds take dozens of hits at once: show a readable sample, critical hits first.
+    if (this.numbers.some((n) => this.time - n.at < NUMBER_PAUSE && (n.big || !big) && Math.hypot(n.x - x, n.z - z) < NUMBER_GAP)) return;
+    Object.assign(this.numbers[this.nextNumber], { x, z, at: this.time, big });
+    this.nextNumber = (this.nextNumber + 1) % this.numbers.length;
     const text = String(Math.max(1, Math.round(amount)));
     const color = this.tint.set(big ? 0xffd23e : 0xffffff);
     const jitter = (Math.random() - 0.5) * 0.8;

@@ -23,7 +23,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn { display: block; width: 100%; text-align: left; padding: 13px 18px; font-size: 18px; background: #3a3556; border: 3px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
 .btn small { display: block; font-size: 13px; font-weight: 400; opacity: 0.85; margin-top: 3px; }
 .btn:hover { background: #4c4672; }
-.btn:focus-visible, .btn.focused { outline: 4px solid var(--gold); outline-offset: 2px; background: #5a5288; }
+.btn:focus-visible { outline: 4px solid var(--gold); outline-offset: 2px; background: #5a5288; }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
 .btn.primary { background: var(--hot); color: #fff; font-size: 22px; }
 button:disabled { opacity: 0.55; cursor: default; }

@@ -34,7 +34,7 @@ Stand close to a Downed partner to revive them. Every further revival of the sam
 
 ## Between Runs
 
-Every Run pays Sardines, won or lost. They buy Unlocks: other Starting Items and hats, never a stronger cat.
+Every 30 seconds survived and every boss beaten pays Sardines, whether the Run is won or lost. They buy Unlocks: other Starting Items and hats, never a stronger cat.
 Challenges are optional, make a Run harder and pay more.
 
 Settings and progress stay in this browser, under the `open-bonk/save` key.

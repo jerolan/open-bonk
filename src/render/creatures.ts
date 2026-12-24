@@ -153,7 +153,7 @@ export class CreatureRenderer {
       else if (walking) this.euler.set(0.1, e.facing, Math.sin(e.age * pace + e.id) * (e.radius > 1 ? 0.07 : 0.13));
       else this.pose(e);
       this.rotation.setFromEuler(this.euler);
-      const s = e.scale * grow;
+      const s = grow;
       const stretch = e.act === 'charge' ? 1.3 : 1;
       this.scale.set(s / Math.sqrt(squash * stretch), (s * squash * (0.94 + hop * 0.1)) / Math.sqrt(stretch), (s * stretch) / Math.sqrt(squash));
       const mesh = this.meshes[e.type];

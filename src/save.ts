@@ -108,43 +108,54 @@ export function parseSave(text: string, fallback: SaveData): { data: SaveData; d
 export class SaveFile {
   data: SaveData;
   problem: SaveProblem | null = null;
+  /** The last known content of the storage, without the changes that could not be written. */
+  private stored: SaveData;
+  private pending: ((data: SaveData) => void)[] = [];
+  private copied: string | undefined;
 
   constructor(
     private readonly store: () => Store,
     fallback: SaveData,
   ) {
-    this.data = fallback;
-    this.refresh();
+    this.data = this.stored = fallback;
+    this.sync();
   }
 
-  /** Changes the save on top of what is stored now, so a second tab does not undo the first. */
+  /**
+   * Changes the save on top of what is stored now, so a second tab does not
+   * undo the first. A change that cannot be written waits for the next one, and
+   * may then run again on newer data.
+   */
   update(change: (data: SaveData) => void): void {
-    this.refresh();
-    change(this.data);
-    try {
-      this.store().setItem(SAVE_KEY, JSON.stringify(this.data));
-    } catch {
-      this.problem = 'unavailable';
-    }
+    this.pending.push(change);
+    this.sync();
   }
 
-  private refresh(): void {
-    // Once writing failed, memory is ahead of the storage.
-    if (this.problem === 'unavailable') return;
+  private sync(): void {
     try {
       const store = this.store();
       const text = store.getItem(SAVE_KEY);
-      if (text === null) return;
-      const { data, damaged } = parseSave(text, this.data);
-      this.data = data;
-      if (damaged) {
+      let damaged = false;
+      if (text !== null) ({ data: this.stored, damaged } = parseSave(text, this.stored));
+      this.replay();
+      if (damaged && text !== this.copied) {
         // The original stays available, under another name, before anything replaces it.
-        store.setItem(BROKEN_PREFIX + Date.now(), text);
-        store.setItem(SAVE_KEY, JSON.stringify(data));
-        this.problem = 'unreadable';
+        store.setItem(BROKEN_PREFIX + Date.now(), text!);
+        this.copied = text!;
       }
+      if (damaged || this.pending.length) store.setItem(SAVE_KEY, JSON.stringify(this.data));
+      this.stored = this.data;
+      this.pending = [];
+      if (damaged) this.problem = 'unreadable';
+      else if (this.problem === 'unavailable') this.problem = null;
     } catch {
+      this.replay();
       this.problem = 'unavailable';
     }
+  }
+
+  private replay(): void {
+    this.data = structuredClone(this.stored);
+    for (const change of this.pending) change(this.data);
   }
 }

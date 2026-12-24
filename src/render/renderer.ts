@@ -114,7 +114,7 @@ export class GameRenderer {
       cat.animate(p, dt, this.time);
       this.putShadow(shadow++, cat.root.position.x, cat.root.position.z, 0.75);
     });
-    for (const e of run.enemies) if (shadow < SHADOWS) this.putShadow(shadow++, e.x, e.z, e.radius * 1.15 * e.scale);
+    for (const e of run.enemies) if (shadow < SHADOWS) this.putShadow(shadow++, e.x, e.z, e.radius * 1.15);
     this.shadows.count = shadow;
     this.shadows.instanceMatrix.needsUpdate = true;
     this.effects.update(dt);

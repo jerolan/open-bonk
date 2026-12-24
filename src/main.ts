@@ -35,6 +35,10 @@ const hud = new Hud(document.querySelector('#hud')!);
 const frames = new FrameStats();
 const save = new SaveFile(() => localStorage, freshSave(matchMedia('(prefers-reduced-motion: reduce)').matches));
 
+/** The Challenges this page shows. Another tab may save others, but never changes a Run about to start here. */
+let challenges = save.data.modifiers;
+const shown = () => ({ ...save.data, modifiers: challenges });
+
 let screen: Screen = 'title';
 let run: Run | undefined;
 let slots = new PlayerSlots(1);
@@ -62,7 +66,7 @@ function showTitle(focus?: string): void {
   keyboard.releasePointer();
   renderer.setCharacters(CATS);
   menu.show(
-    titleScreen(save.data, save.problem),
+    titleScreen(shown(), save.problem),
     (action) => {
       if (action === 'coop') showLobby(new PlayerSlots(2));
       else if (action === 'challenges') showChallenges();
@@ -99,13 +103,13 @@ function showChallenges(focus?: string): void {
   screen = 'challenges';
   goBack = () => showTitle('challenges');
   menu.show(
-    challengesScreen(save.data.modifiers),
+    challengesScreen(challenges),
     (action) => {
       if (action === 'back') return goBack();
       const id = action as ModifierId;
-      save.update((data) => {
-        data.modifiers = data.modifiers.includes(id) ? data.modifiers.filter((m) => m !== id) : [...data.modifiers, id];
-      });
+      const next = challenges.includes(id) ? challenges.filter((m) => m !== id) : [...challenges, id];
+      challenges = next;
+      save.update((data) => (data.modifiers = [...next]));
       showChallenges(action);
     },
     { focus },
@@ -162,7 +166,7 @@ function showCharacters(focus = `pick:${save.data.loadouts[0].cat}`): void {
   screen = 'character';
   goBack = () => showTitle('solo');
   menu.show(
-    characterScreen(save.data),
+    characterScreen(shown()),
     (action) => {
       const [name, value, row] = action.split(':');
       if (name === 'next') {
@@ -205,7 +209,7 @@ function showLobby(next: PlayerSlots): void {
     { rings: true, stage: 'above', hats: loadouts.map((l) => l.hat) },
   );
   menu.show(
-    lobbyScreen(slots, save.data, rows),
+    lobbyScreen(slots, shown(), rows),
     (action) => {
       const [name, slot, row] = action.split(':');
       if (name === 'previous' || name === 'next') changeInLobby(Number(slot), row as LoadoutRow, name === 'next' ? 1 : -1);
@@ -248,12 +252,12 @@ function startRun(): void {
   payRun();
   paid = 0;
   runsStarted++;
-  const { loadouts, modifiers } = save.data;
+  const { loadouts } = save.data;
   const chosen: Loadout[] = slots.owners.map((_, i) => loadouts[i]);
   run = new Run({
     seed: fixedSeed ?? (Math.random() * 2 ** 31) | 0,
     players: chosen.map(({ cat, item }) => ({ character: cat, item })),
-    modifiers,
+    modifiers: challenges,
   });
   views = run.players.map(() => ({ yaw: Math.PI, pitch: 0.38 }));
   latched = run.players.map(() => ({ moveX: 0, moveZ: 0, jump: false, dodge: false }));

@@ -4,7 +4,7 @@ import { STEP, type Enemy, type Player } from './types.ts';
 import { ENEMIES } from './content.ts';
 
 /** Bunnies and the boss cover this much ground per second while charging. */
-export const CHARGE_SPEED = { bunny: 18, vacuum: 21 };
+const CHARGE_SPEED = { bunny: 18, vacuum: 21 };
 const BUNNY_CHARGE = 0.65;
 const VACUUM_CHARGE = 0.95;
 /** Slower than the slowest cat, so running away always works. */

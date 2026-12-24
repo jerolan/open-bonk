@@ -26,7 +26,7 @@ export interface Discovery {
 }
 
 /** How close a player must get to open a chest or ring a gong. */
-export const TOUCH_RANGE = 2;
+const TOUCH_RANGE = 2;
 export const CUSHION_RADIUS = 4;
 const NAP_SECONDS = 7;
 /** Chance that a chest turns out golden, before luck. */

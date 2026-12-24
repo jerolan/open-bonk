@@ -107,6 +107,19 @@ test('leaving the page during a Run still pays for it', async ({ page }) => {
   expect((await snapshot(page)).save.sardines).toBeGreaterThan(0);
 });
 
+test('Challenges chosen in another tab never sneak into the Run about to start here', async ({ page, context }) => {
+  await page.goto('?seed=3');
+  await page.getByRole('button', { name: /Solo Run/ }).click();
+  const other = await context.newPage();
+  await other.goto('?seed=3');
+  await other.getByRole('button', { name: /Challenges/ }).click();
+  await other.getByRole('button', { name: /Leg Day/ }).click();
+  await other.close();
+  await page.bringToFront();
+  await page.getByRole('button', { name: /Taiga/ }).click();
+  expect((await snapshot(page)).run!.modifiers).toEqual([]);
+});
+
 test('co-op: Esc leaves the lobby even after the keyboard joined', async ({ page }) => {
   await page.goto('?seed=3');
   await page.getByRole('button', { name: /Local Co-op/ }).click();

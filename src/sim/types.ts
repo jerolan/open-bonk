@@ -109,7 +109,6 @@ export interface Enemy {
   hp: number;
   maxHp: number;
   radius: number;
-  scale: number;
   flash: number;
   age: number;
   /** Seconds until this enemy can bite again. */

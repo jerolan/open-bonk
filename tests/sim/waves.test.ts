@@ -187,6 +187,9 @@ describe('the boss', () => {
     until(run, BOSS_TIME + 1);
     fallWithBoss(run);
     expect(run.phase).toBe('victory');
+    // Nobody is left standing, so the Run ends there.
+    run.continueEndless();
+    expect(run).toMatchObject({ phase: 'victory', canContinue: false, endless: false });
   });
 });
 

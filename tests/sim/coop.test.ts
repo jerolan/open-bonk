@@ -73,6 +73,20 @@ test('reviving each other while standing still cannot keep a Run alive forever',
   }
 });
 
+test('a snack taken while Downed is there after the revival', () => {
+  const run = coop();
+  const [first, second] = run.players;
+  downSecondPlayer(run);
+  run.give(second, 'snack');
+  expect(second.downed).toBe(true);
+  second.revival = 0.999;
+  Object.assign(first, { x: second.x, z: second.z, hp: 100 });
+  pickAny(run);
+  run.step([act(), act()]);
+  expect(second.downed).toBe(false);
+  expect(second.hp).toBe(second.stats.maxHp);
+});
+
 test('the Run ends only when every player is Downed', () => {
   const run = coop();
   downSecondPlayer(run);

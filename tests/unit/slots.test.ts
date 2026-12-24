@@ -52,6 +52,15 @@ test('a reconnected controller waits for its slot instead of taking the index it
   expect(slots.controls(1, sampled).moveX).toBeCloseTo(1);
 });
 
+test('a button held while reconnecting does not claim a slot until it is pressed again', () => {
+  const { plug } = twoPads();
+  plug([null, null]);
+  const confirms = (sampled: ReturnType<typeof plug>) => [...sampled.values()].some((c) => c.confirm);
+  expect(confirms(plug([null, pad(1, 0, [0])]))).toBe(false);
+  expect(confirms(plug([null, pad(1)]))).toBe(false);
+  expect(confirms(plug([null, pad(1, 0, [0])]))).toBe(true);
+});
+
 test('a disconnect and reconnect between two frames still ends the old connection', () => {
   const { devices, slots, plug } = twoPads();
   devices.disconnected(0);

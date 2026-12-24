@@ -116,12 +116,12 @@ const payment = ({ reward, sardines, affordable }: Payment) => `<div class="paym
 
 export const victoryScreen = (run: Run, paid: Payment) => `<div class="scrim light"></div>
 <div class="center panel" role="dialog" aria-label="Victory"><h1>Unplugged!</h1>
-  <p>The Suck-o-Tron 9000 is scrap and the nap spot is yours again. You won this Run.</p>
+  <p>The Suck-o-Tron 9000 is scrap and the nap spot is yours again. You won this Run${run.canContinue ? '' : ', with your very last breath'}.</p>
   ${tally(run)}
   ${payment(paid)}
   <div class="stack">
-    <button class="btn primary" data-action="endless">Endless Mode<small>Keep your Build. The forest only gets angrier.</small></button>
-    <button class="btn" data-action="restart">New Run</button>
+    ${run.canContinue ? '<button class="btn primary" data-action="endless">Endless Mode<small>Keep your Build. The forest only gets angrier.</small></button>' : ''}
+    <button class="btn ${run.canContinue ? '' : 'primary'}" data-action="restart">New Run</button>
     <button class="btn" data-action="quit">Back to title</button>
   </div></div>`;
 

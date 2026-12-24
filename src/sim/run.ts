@@ -129,9 +129,14 @@ export class Run {
     else this.offerLevelUp();
   }
 
+  /** Endless Mode needs someone left standing; otherwise the victory ends the Run. */
+  get canContinue(): boolean {
+    return this.phase === 'victory' && this.players.some((p) => !p.downed);
+  }
+
   /** Goes on after a victory, with everyone back on their feet. */
   continueEndless(): void {
-    if (this.phase !== 'victory') return;
+    if (!this.canContinue) return;
     this.endless = true;
     this.phase = 'active';
     this.waves.startEndless();
@@ -202,7 +207,8 @@ export class Run {
   }
 
   private useInstant(p: Player, id: UpgradeId): void {
-    if (id === 'snack' && !p.downed) p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.maxHp / 2);
+    // A Downed player keeps the snack's health for when they are revived.
+    if (id === 'snack') p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.maxHp / 2);
     if (id === 'boo') {
       // Choices happen between steps, after the fallen were swept out of the grid's list.
       this.grid.rebuild(this.enemies);
@@ -231,7 +237,6 @@ export class Run {
       hp,
       maxHp: hp,
       radius: def.radius,
-      scale: 1,
       flash: 0,
       age: 0,
       attack: 0,
@@ -407,15 +412,14 @@ export class Run {
       if (p.revival < 1) continue;
       p.downed = false;
       p.revival = 0;
-      p.hp = p.stats.maxHp * 0.5;
+      p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.maxHp * 0.5);
       p.invulnerable = 2;
       this.events.push({ type: 'revived', player: p.id });
       // Clears breathing room so the revived player is not caught at once.
-      this.grid.near(p.x, p.z, 7, (e) => {
-        const d = Math.hypot(e.x - p.x, e.z - p.z) || 1;
+      this.enemiesNear(p.x, p.z, 7, (e, dx, dz, d) => {
         const push = 22 * ENEMIES[e.type].push;
-        e.kx += ((e.x - p.x) / d) * push;
-        e.kz += ((e.z - p.z) / d) * push;
+        e.kx += (dx / d) * push;
+        e.kz += (dz / d) * push;
       });
     }
   }

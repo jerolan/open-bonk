@@ -13,6 +13,7 @@ type Pads = readonly ((PadState & Pick<Gamepad, 'index' | 'connected'>) | null)[
 /** Samples every input device once per frame. */
 export class Devices {
   private readonly pads = new Map<number, { id: DeviceId; device: GamepadDevice }>();
+  private readonly seen = new Set<number>();
   private connections = 0;
 
   constructor(
@@ -35,6 +36,9 @@ export class Devices {
       if (!entry) {
         entry = { id: `pad${pad.index + 1}#${++this.connections}`, device: new GamepadDevice() };
         this.pads.set(pad.index, entry);
+        // Buttons already down while a controller comes back are not an answer to anything.
+        if (this.seen.has(pad.index)) entry.device.sample(pad, 0);
+        this.seen.add(pad.index);
       }
       sampled.set(entry.id, entry.device.sample(pad, dt));
     }

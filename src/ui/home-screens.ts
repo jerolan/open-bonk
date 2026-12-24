@@ -48,7 +48,7 @@ export const settingsScreen = (settings: Settings) => `<div class="scrim light">
     ${back}
   </div></div>`;
 
-export const percent = (fraction: number) => `+${Math.round(fraction * 100)}%`;
+const percent = (fraction: number) => `+${Math.round(fraction * 100)}%`;
 
 export const challengesScreen = (chosen: readonly ModifierId[]) => `<main class="title select">
   <h1 class="outlined">Challenges</h1>

@@ -98,6 +98,35 @@ describe('save', () => {
     expect(file).toMatchObject({ problem: 'unavailable', data: { sardines: 8 } });
   });
 
+  it('catches up after a failed write without undoing what another tab bought meanwhile', () => {
+    const store = storage();
+    const [one, two] = [open(store), open(store)];
+    const { setItem } = store;
+    store.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    one.update((data) => (data.sardines += 4));
+    expect(one).toMatchObject({ problem: 'unavailable', data: { sardines: 4 } });
+    store.setItem = setItem;
+    two.update((data) => data.unlocks.push('hat:crown'));
+    one.update((data) => (data.settings.invertY = true));
+    expect(one.problem).toBeNull();
+    expect(open(store).data).toMatchObject({ sardines: 4, unlocks: ['hat:crown'], settings: { invertY: true } });
+  });
+
+  it('copies a damaged save before replacing it, even if the copy failed the first time', () => {
+    const store = storage({ [SAVE_KEY]: '{oops' });
+    const { setItem } = store;
+    store.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    const file = open(store);
+    store.setItem = setItem;
+    file.update((data) => (data.sardines = 3));
+    expect([...store.all.values()]).toContain('{oops');
+    expect(open(store).data.sardines).toBe(3);
+  });
+
   it('leaves a damaged save alone when there is no room to copy it', () => {
     const store = storage({ [SAVE_KEY]: '{oops' });
     store.setItem = () => {

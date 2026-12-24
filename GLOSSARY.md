@@ -45,7 +45,7 @@ Two players explore the same world on the same device with split-screen views an
 A persistent reward that expands future character or item choices without granting cumulative permanent stat bonuses.
 
 **Sardines**:
-What every **Run** pays for surviving and beating bosses, with extra for each active **Challenge Modifier**. They are spent on **Unlocks** and have no effect during a **Run**.
+What a **Run** pays, won or lost, for the time survived and the bosses beaten, with extra for each active **Challenge Modifier**. They are spent on **Unlocks** and have no effect during a **Run**.
 
 **Automatic Attack**:
 An attack activated by the character or equipped item without manual attack input, letting players focus on movement and evasion.

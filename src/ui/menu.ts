@@ -12,7 +12,7 @@ export class MenuLayer {
   constructor(private readonly root: HTMLElement) {
     root.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-      if (button) this.onAction(button.dataset.action!);
+      if (button && this.guard.allows(e)) this.onAction(button.dataset.action!);
     });
     // Enter and Space reach us through the input layer, never as native clicks too.
     root.addEventListener('keydown', (e) => {

@@ -230,6 +230,6 @@ export class Hud {
   }
 }
 
-export function setText(el: HTMLElement, text: string): void {
+function setText(el: HTMLElement, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }

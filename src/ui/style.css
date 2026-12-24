@@ -193,6 +193,15 @@ body:has(.levelup) .toasts { visibility: hidden; }
 #touch[hidden], #touch [hidden] { display: none; }
 .stick { position: absolute; left: calc(var(--reach) * -1); top: calc(var(--reach) * -1); width: calc(var(--reach) * 2); height: calc(var(--reach) * 2); border: 4px solid rgb(255 246 220 / 0.55); border-radius: 50%; background: rgb(29 26 43 / 0.28); }
 .stick i { position: absolute; inset: 27%; border-radius: 50%; background: rgb(255 246 220 / 0.85); border: 4px solid var(--ink); }
+.thumb { position: absolute; padding: 0; overflow: hidden; width: 84px; height: 84px; border-radius: 50%; border: 4px solid var(--ink); background: rgb(29 26 43 / 0.55); box-shadow: inset 0 0 0 3px rgb(255 246 220 / 0.55); color: var(--paper); font-size: 15px; pointer-events: auto; touch-action: none; }
+.thumb span { position: relative; text-shadow: 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink); }
+.thumb i { position: absolute; inset: 0; background: rgb(89 215 255 / 0.6); transform-origin: bottom; }
+.thumb.waiting i { background: rgb(89 215 255 / 0.28); }
+.thumb.waiting span { opacity: 0.6; }
+.thumb.held { box-shadow: inset 0 0 0 5px var(--gold); }
+.thumb.jump { right: calc(14px + var(--safe-right)); bottom: calc(64px + var(--safe-bottom)); }
+.thumb.dodge { right: calc(108px + var(--safe-right)); bottom: calc(14px + var(--safe-bottom)); }
+.touch-play .bar.dodge { display: none; }
 .touch-play .vitals { top: 50px; bottom: auto; width: min(230px, 40%); display: flex; flex-direction: column; }
 .touch-play .vitals b { display: none; }
 .touch-play .vitals .build b { display: block; }

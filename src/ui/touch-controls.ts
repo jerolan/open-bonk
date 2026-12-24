@@ -1,6 +1,6 @@
-import { STICK_REACH, type TouchDevice } from '../input/touch.ts';
+import { STICK_REACH, type TouchDevice, type TouchPart } from '../input/touch.ts';
 
-/** Share of the screen, from the left, where a thumb becomes the stick. */
+/** Share of the screen, from the left, where a thumb becomes the stick. The rest turns the camera. */
 const MOVE_SIDE = 0.45;
 
 /**
@@ -11,22 +11,28 @@ const MOVE_SIDE = 0.45;
 export class TouchControls {
   private readonly stick: HTMLElement;
   private readonly knob: HTMLElement;
+  private readonly buttons: Record<'jump' | 'dodge', HTMLElement>;
+  private readonly charge: HTMLElement;
 
   constructor(
     canvas: HTMLElement,
     private readonly root: HTMLElement,
     private readonly device: TouchDevice,
   ) {
-    root.innerHTML = '<div class="stick" hidden><i></i></div>';
+    root.innerHTML = `<div class="stick" hidden><i></i></div>
+      <button class="thumb dodge" tabindex="-1"><i></i><span>Dodge</span></button>
+      <button class="thumb jump" tabindex="-1"><span>Jump</span></button>`;
     root.style.setProperty('--reach', `${STICK_REACH}px`);
     this.stick = root.querySelector('.stick')!;
     this.knob = root.querySelector('.stick i')!;
+    this.buttons = { jump: root.querySelector('.jump')!, dodge: root.querySelector('.dodge')! };
+    this.charge = root.querySelector('.dodge i')!;
 
-    canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
-      if (e.clientX < innerWidth * MOVE_SIDE) device.press(e.pointerId, 'move', e.clientX, e.clientY);
-    });
-    for (const target of [canvas, root]) {
+    const listen = (target: HTMLElement, part: (e: PointerEvent) => TouchPart) => {
+      target.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse') device.press(e.pointerId, part(e), e.clientX, e.clientY);
+      });
+      // A finger stays with the element it landed on, wherever it slides.
       target.addEventListener('pointermove', (e) => device.move(e.pointerId, e.clientX, e.clientY));
       for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
         target.addEventListener(end, (e) => device.release(e.pointerId));
@@ -34,12 +40,20 @@ export class TouchControls {
       // Keeps a playing thumb from zooming, selecting or clicking. Menus are not affected.
       target.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
       target.addEventListener('contextmenu', (e) => e.preventDefault());
-    }
+    };
+    listen(canvas, (e) => (e.clientX < innerWidth * MOVE_SIDE ? 'move' : 'look'));
+    listen(this.buttons.jump, () => 'jump');
+    listen(this.buttons.dodge, () => 'dodge');
   }
 
-  update(visible: boolean): void {
+  /** `dodgeReady` goes from 0, just used, to 1, available. */
+  update(visible: boolean, dodgeReady: number): void {
     this.root.hidden = !visible;
-    const stick = visible ? this.device.stick() : null;
+    if (!visible) return;
+    for (const part of ['jump', 'dodge'] as const) this.buttons[part].classList.toggle('held', this.device.holds(part));
+    this.buttons.dodge.classList.toggle('waiting', dodgeReady < 1);
+    this.charge.style.transform = `scaleY(${dodgeReady})`;
+    const stick = this.device.stick();
     this.stick.hidden = !stick;
     if (!stick) return;
     this.stick.style.transform = `translate(${stick.x}px, ${stick.y}px)`;

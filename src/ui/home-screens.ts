@@ -17,7 +17,7 @@ type Toggle = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }
 
 const TOGGLES: Record<Toggle, { name: string; text: string }> = {
   cameraAssist: { name: 'Camera assist', text: 'The camera follows behind you as you move.' },
-  invertY: { name: 'Invert vertical look', text: 'Up looks down, for mouse and sticks.' },
+  invertY: { name: 'Invert vertical look', text: 'Up looks down, for touch, mouse and sticks.' },
   calmEffects: { name: 'Calm effects', text: 'No screen shake and fewer flying bits.' },
   largeText: { name: 'Large text', text: 'Makes every menu and label bigger.' },
 };
@@ -41,7 +41,7 @@ export const settingsScreen = (settings: Settings) => `<div class="scrim light">
 <div class="center panel" role="dialog" aria-label="Settings"><h1>Settings</h1>
   <div class="stack">
     ${toggle(settings, 'cameraAssist')}
-    <button class="btn" data-action="cameraSpeed">Camera speed: ${speedName(settings.cameraSpeed)}<small>For mouse, keys and sticks.</small></button>
+    <button class="btn" data-action="cameraSpeed">Camera speed: ${speedName(settings.cameraSpeed)}<small>For touch, mouse, keys and sticks.</small></button>
     ${toggle(settings, 'invertY')}
     ${toggle(settings, 'calmEffects')}
     ${toggle(settings, 'largeText')}

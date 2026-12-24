@@ -22,7 +22,7 @@ export const titleScreen = (save: SaveData, problem: SaveProblem | null) => `<ma
     </div>
   </div>
   ${saveNotice(problem)}
-  <p class="keys outlined thumbs">Left thumb: slide anywhere to move<br />Attacks are automatic.</p>
+  <p class="keys outlined thumbs">Left thumb moves, right thumb looks.<br />Attacks are automatic.</p>
   <p class="keys outlined"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> or <kbd>Q</kbd> <kbd>E</kbd> camera<br /><kbd>Space</kbd> jump · <kbd>Shift</kbd> dodge · <kbd>Esc</kbd> pause<br />Controller: sticks, <kbd>A</kbd> jump, <kbd>B</kbd> dodge<br />Attacks are automatic.</p>
 </main>`;
 

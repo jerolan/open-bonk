@@ -82,3 +82,51 @@ test('touch takes over a solo Run by moving, and never a co-op slot', () => {
   expect(solo.controls(0, sampled).moveX).toBeCloseTo(1);
   expect(coop.owners).toEqual([null, null]);
 });
+
+test('both thumbs work at once: moving, looking and evading do not disturb each other', () => {
+  const touch = playing();
+  touch.press(1, 'move', 200, 300);
+  touch.move(1, 300, 300);
+  touch.press(2, 'look', 600, 200);
+  touch.move(2, 640, 180);
+  touch.press(3, 'dodge', 700, 300);
+  // A thumb sliding off its button is not a look.
+  touch.move(3, 400, 100);
+  const c = touch.sample();
+  expect(c).toMatchObject({ dodge: true, jump: false });
+  expect(c.moveX).toBeCloseTo(1);
+  // Right turns right, up looks up, only by what the looking finger traveled.
+  expect(c.lookYaw).toBeGreaterThan(0);
+  expect(c.lookPitch).toBeGreaterThan(0);
+  const alone = playing();
+  alone.press(2, 'look', 600, 200);
+  alone.move(2, 640, 180);
+  expect(alone.sample()).toMatchObject({ lookYaw: c.lookYaw, lookPitch: c.lookPitch });
+  // A finger at rest stops the camera while the other thumb keeps running.
+  expect(touch.sample()).toMatchObject({ lookYaw: 0, lookPitch: 0, moveX: c.moveX });
+  touch.release(2);
+  expect(touch.sample().moveX).toBeCloseTo(1);
+});
+
+test('a button acts once per press, even when tapped between two frames', () => {
+  const touch = playing();
+  touch.press(1, 'jump', 700, 300);
+  expect(touch.sample().jump).toBe(true);
+  expect(touch.sample().jump).toBe(false);
+  touch.release(1);
+  touch.press(2, 'jump', 700, 300);
+  touch.release(2);
+  expect(touch.sample().jump).toBe(true);
+  expect(touch.sample()).toEqual(neutral());
+});
+
+test('nothing pressed or dragged before a menu survives it', () => {
+  const touch = playing();
+  touch.press(1, 'jump', 700, 300);
+  touch.press(2, 'look', 600, 200);
+  touch.move(2, 700, 200);
+  touch.listen(false);
+  touch.listen(true);
+  touch.move(2, 800, 200);
+  expect(touch.sample()).toEqual(neutral());
+});

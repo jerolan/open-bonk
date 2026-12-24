@@ -10,8 +10,8 @@ export class Fingers {
     return new Fingers(await page.context().newCDPSession(page));
   }
 
-  private send(type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel'): Promise<unknown> {
-    const touchPoints = type === 'touchCancel' ? [] : [...this.down].map(([id, p]) => ({ id, ...p }));
+  private send(type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', fingers = this.down): Promise<unknown> {
+    const touchPoints = [...fingers].map(([id, p]) => ({ id, ...p }));
     return this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
   }
 
@@ -26,8 +26,10 @@ export class Fingers {
   }
 
   async lift(id: number): Promise<void> {
+    // An end names the fingers that leave, not the ones that stay.
+    const leaving = new Map([[id, this.down.get(id)!]]);
     this.down.delete(id);
-    await this.send('touchEnd');
+    await this.send('touchEnd', leaving);
   }
 
   /** What the system does when it takes the screen away from the page. */
@@ -111,4 +113,51 @@ test('touch: turning the phone upright pauses the Run and drops the stick', asyn
   await page.getByRole('button', { name: 'Resume' }).tap();
   await until(page, (s) => s.run!.time > paused.run!.time);
   await expectStill(page);
+});
+
+test('touch: looking, jumping and dodging never interrupt the moving thumb', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('?seed=3');
+  await tapSolo(page);
+  const fingers = await Fingers.on(page);
+  const center = async (name: string) => {
+    const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  const jump = await center('Jump');
+  const dodge = await center('Dodge');
+
+  // Straight ahead, so camera assist leaves the camera to the other thumb.
+  await fingers.press(1, 150, 220);
+  await fingers.move(1, 150, 120);
+  const before = (await snapshot(page)).views[0];
+  await fingers.press(2, 420, 150);
+  await fingers.move(2, 500, 130);
+  const turned = (await until(page, (s) => s.views[0].yaw < before.yaw - 0.3)).views[0];
+  expect(turned.pitch).toBeLessThan(before.pitch);
+  await fingers.lift(2);
+  const { x, z } = place(await snapshot(page));
+  await until(page, (s) => between(place(s), { x, z }) > 1);
+
+  // Held down, each button acts once.
+  await fingers.press(3, ...jump);
+  await until(page, (s) => !place(s).grounded);
+  await until(page, (s) => place(s).grounded);
+  await page.waitForTimeout(400);
+  expect(place(await snapshot(page)).grounded).toBe(true);
+  await fingers.lift(3);
+  await fingers.press(4, ...dodge);
+  await until(page, (s) => place(s).dodgeTime > 0);
+  await expect(page.locator('.thumb.dodge')).toHaveClass(/waiting/);
+  await expect(page.locator('.thumb.dodge')).not.toHaveClass(/waiting/);
+  await page.waitForTimeout(300);
+  expect(place(await snapshot(page)).dodgeTime).toBe(0);
+  // Sliding off a button does not turn the camera.
+  const { yaw } = (await snapshot(page)).views[0];
+  await fingers.move(4, 400, 100);
+  await page.waitForTimeout(200);
+  expect((await snapshot(page)).views[0].yaw).toBeCloseTo(yaw);
+  await fingers.cancel();
+  await expectStill(page);
+  expect(errors).toEqual([]);
 });

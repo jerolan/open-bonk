@@ -3,9 +3,12 @@ import { neutral, type Controls } from './controls.ts';
 /** Thumb travel from rest to full speed, in CSS pixels. */
 export const STICK_REACH = 56;
 const DEAD_ZONE = 0.16;
+/** Radians per CSS pixel of drag. */
+const YAW = 0.0075;
+const PITCH = 0.0055;
 
 /** What a finger does is decided where it lands, and stays so until it lifts. */
-export type TouchPart = 'move';
+export type TouchPart = 'move' | 'look' | 'jump' | 'dodge';
 
 interface Contact {
   part: TouchPart;
@@ -18,6 +21,10 @@ interface Contact {
 /** The touchscreen as one input device. Knows fingers, not elements. */
 export class TouchDevice {
   private readonly contacts = new Map<number, Contact>();
+  /** Buttons pressed since the last sample. Holding one adds nothing. */
+  private readonly pressed = new Set<TouchPart>();
+  private lookX = 0;
+  private lookY = 0;
   private listening = false;
 
   /** Only play listens. Either way, every finger already down is forgotten. */
@@ -28,23 +35,34 @@ export class TouchDevice {
 
   clear(): void {
     this.contacts.clear();
+    this.pressed.clear();
+    this.lookX = this.lookY = 0;
   }
 
   press(id: number, part: TouchPart, x: number, y: number): void {
     // One finger per part: a resting palm cannot fight the thumb.
     if (!this.listening || this.holding(part)) return;
     this.contacts.set(id, { part, startX: x, startY: y, x, y });
+    this.pressed.add(part);
   }
 
   move(id: number, x: number, y: number): void {
     const contact = this.contacts.get(id);
     if (!contact) return;
+    if (contact.part === 'look') {
+      this.lookX += x - contact.x;
+      this.lookY += y - contact.y;
+    }
     contact.x = x;
     contact.y = y;
   }
 
   release(id: number): void {
     this.contacts.delete(id);
+  }
+
+  holds(part: TouchPart): boolean {
+    return !!this.holding(part);
   }
 
   /** Where the floating stick is and how far it leans, from -1 to 1 and +y down. */
@@ -66,6 +84,12 @@ export class TouchDevice {
       c.moveX = stick.leanX * scale;
       c.moveY = 0 - stick.leanY * scale;
     }
+    c.lookYaw = this.lookX * YAW;
+    c.lookPitch = 0 - this.lookY * PITCH;
+    c.jump = this.pressed.has('jump');
+    c.dodge = this.pressed.has('dodge');
+    this.pressed.clear();
+    this.lookX = this.lookY = 0;
     return c;
   }
 

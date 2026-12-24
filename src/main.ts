@@ -570,7 +570,8 @@ function frame(now: number): void {
   }
   const touchPlays = !!run && slots.owners[0] === TOUCH;
   document.body.classList.toggle('touch-play', touchPlays);
-  touchControls.update(touchPlays && screen === 'playing');
+  const me = run?.players[0];
+  touchControls.update(touchPlays && screen === 'playing', me ? 1 - Math.min(1, me.dodgeCooldown / me.stats.dodgeCooldown) : 1);
   if (run) {
     hud.update(run, views, dt);
     renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);

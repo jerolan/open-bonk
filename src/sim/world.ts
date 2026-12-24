@@ -20,11 +20,18 @@ export interface Landmark {
   radius: number;
 }
 
+/** A clearing where a Run may put a chest or an event. */
+export interface Spot {
+  x: number;
+  z: number;
+}
+
 export interface World {
   /** Players and enemies stay inside this distance from the origin. */
   radius: number;
   obstacles: Obstacle[];
   landmarks: Landmark[];
+  spots: Spot[];
   height(x: number, z: number): number;
 }
 
@@ -110,5 +117,17 @@ export function createWorld(): World {
     placed++;
   }
 
-  return { radius: ARENA_RADIUS, obstacles, landmarks: [...LANDMARKS], height: terrainHeight };
+  const spots: Spot[] = [];
+  const spotRng = new Rng(20261224);
+  for (let tries = 0; spots.length < 40 && tries < 6000; tries++) {
+    const x = spotRng.range(-ARENA_RADIUS, ARENA_RADIUS);
+    const z = spotRng.range(-ARENA_RADIUS, ARENA_RADIUS);
+    const d = Math.hypot(x, z);
+    if (d < 18 || d > ARENA_RADIUS - 7) continue;
+    if (obstacles.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + 2.6)) continue;
+    if (spots.some((s) => Math.hypot(x - s.x, z - s.z) < 10)) continue;
+    spots.push({ x, z });
+  }
+
+  return { radius: ARENA_RADIUS, obstacles, landmarks: [...LANDMARKS], spots, height: terrainHeight };
 }

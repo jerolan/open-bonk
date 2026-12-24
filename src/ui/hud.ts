@@ -1,7 +1,8 @@
 import { CHARACTERS, UPGRADES } from '../sim/content.ts';
+import { CUSHION_RADIUS, type Discovery } from '../sim/discoveries.ts';
 import type { ViewAngles } from '../render/renderer.ts';
 import { REVIVE_RANGE, type Run } from '../sim/run.ts';
-import type { Player, UpgradeId } from '../sim/types.ts';
+import type { DiscoveryMoment, Player, UpgradeId } from '../sim/types.ts';
 import { icon } from './icons.ts';
 import { clock } from './menu.ts';
 
@@ -15,9 +16,21 @@ interface PlayerPanel {
   downed: HTMLElement;
   revival: HTMLElement;
   build: HTMLElement;
+  finder: HTMLElement;
+  toasts: HTMLElement;
   /** Build currently shown, so the icons are only rebuilt when it changes. */
   shown: string;
 }
+
+const TOAST_SECONDS = 4.5;
+
+const MOMENTS: Record<DiscoveryMoment, [string, string]> = {
+  chest: ['Chest!', 'Something for everyone.'],
+  'golden-chest': ['Golden chest!', 'Two Upgrades for everyone.'],
+  gong: ['Dinner gong!', 'Bonk the whole pack to earn a golden chest.'],
+  'pack-beaten': ['Pack beaten!', 'A golden chest replaced the gong.'],
+  nap: ['Perfect nap!', 'Everyone standing is fully healed.'],
+};
 
 /** In-game readouts. Builds DOM once per Run and then only touches what changed. */
 export class Hud {
@@ -38,6 +51,8 @@ export class Hud {
           (p, i) => `
       <section class="view p${i + 1}" style="left:${i * width}%;width:${width}%" aria-label="Player ${i + 1}">
         <div class="hurt"></div>
+        <div class="finder outlined" data-finder><i>▲</i><span></span></div>
+        <div class="toasts" data-toasts role="status"></div>
         ${run.players.length > 1 ? '<div class="partner outlined" data-partner><i>▲</i><span></span></div>' : ''}
         <div class="downed outlined" data-downed hidden>Downed!<small>Your partner can revive you by standing close.</small><div class="bar"><i data-revival></i></div></div>
         <div class="vitals outlined">
@@ -63,6 +78,8 @@ export class Hud {
       downed: view.querySelector('[data-downed]')!,
       revival: view.querySelector('[data-revival]')!,
       build: view.querySelector('[data-build]')!,
+      finder: view.querySelector('[data-finder]')!,
+      toasts: view.querySelector('[data-toasts]')!,
       shown: '',
     }));
     this.clockText = this.root.querySelector<HTMLElement>('[data-clock]')!;
@@ -89,6 +106,48 @@ export class Hud {
     setText(el.querySelector('span')!, partner.downed ? help : `${name} ${Math.round(distance)} m`);
     el.classList.toggle('urgent', partner.downed);
     el.querySelector('i')!.style.transform = `rotate(${yaw - Math.atan2(dx, dz)}rad)`;
+  }
+
+  /** Points at the closest thing worth visiting, or reports on the one in progress. */
+  private pointToDiscovery(el: HTMLElement, run: Run, p: Player, yaw: number): void {
+    let best: Discovery | undefined;
+    let distance = Infinity;
+    for (const d of run.discoveries.list) {
+      const away = Math.hypot(d.x - p.x, d.z - p.z);
+      if (d.done || away >= distance) continue;
+      best = d;
+      distance = away;
+    }
+    el.hidden = !best || p.downed;
+    if (!best) return;
+    const name = { chest: 'Chest', gong: 'Dinner gong', cushion: 'Nap cushion' }[best.kind];
+    let text = `${name} ${Math.round(distance)} m`;
+    if (best.pack > 0) text = `Pack: ${best.pack} left`;
+    else if (best.kind === 'cushion' && distance <= CUSHION_RADIUS) text = `Napping: ${Math.round(best.progress * 100)}%`;
+    setText(el.querySelector('span')!, text);
+    el.querySelector('i')!.style.transform = `rotate(${yaw - Math.atan2(best.x - p.x, best.z - p.z)}rad)`;
+  }
+
+  /** Tells every player what just happened in the shared world. */
+  announce(what: DiscoveryMoment): void {
+    const [title, text] = MOMENTS[what];
+    this.panels.forEach((_, i) => this.toast(i, `<span><b>${title}</b>${text}</span>`));
+  }
+
+  reward(player: number, id: UpgradeId, level: number): void {
+    const { name, levels } = UPGRADES[id];
+    this.toast(player, `${icon(id)}<span><b>${name}${level > 1 ? ` ${level}` : ''}</b>${levels[level - 1] ?? levels[0]}</span>`);
+  }
+
+  private toast(player: number, html: string): void {
+    const root = this.panels[player]?.toasts;
+    if (!root) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = html;
+    el.dataset.left = String(TOAST_SECONDS);
+    root.append(el);
+    while (root.children.length > 3) root.firstElementChild!.remove();
   }
 
   private showBuild(panel: PlayerPanel, p: Player): void {
@@ -120,6 +179,13 @@ export class Hud {
       panel.downed.hidden = !p.downed || run.phase !== 'active';
       panel.revival.style.transform = `scaleX(${p.revival})`;
       this.showBuild(panel, p);
+      this.pointToDiscovery(panel.finder, run, p, views[i].yaw);
+      for (const el of [...panel.toasts.children] as HTMLElement[]) {
+        // Reading time stops with the world.
+        const left = Number(el.dataset.left) - (run.phase === 'active' ? dt : 0);
+        el.dataset.left = String(left);
+        if (left <= 0) el.remove();
+      }
       if (panel.partner) this.pointToPartner(panel.partner, run, i, views[i].yaw);
       const danger = p.hp < p.stats.maxHp * 0.3 ? 0.35 : 0;
       panel.hurt.style.opacity = String(Math.max(danger, panel.hurtLevel * 0.7));

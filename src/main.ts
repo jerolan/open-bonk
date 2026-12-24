@@ -292,6 +292,17 @@ function present(active: Run): void {
           renderer.addShake(e.player, 0.12);
         }
         break;
+      case 'discovery':
+        hud.announce(e.what);
+        renderer.effects.burst(e.x, e.y + 1, e.z, 34, e.what === 'gong' ? 0xff6a5a : 0xffcf3f, 9, 0.24);
+        if (e.what === 'gong') {
+          renderer.effects.arc(e.x, e.y + 0.6, e.z, 0, Math.PI * 2, 12, 0xff6a5a, 0.6, 0.35);
+          renderer.addShake(e.player, 0.3);
+        }
+        break;
+      case 'reward':
+        hud.reward(e.player, e.id, e.level);
+        break;
       case 'levelup':
         for (const p of active.players) renderer.effects.burst(p.x, p.y + 1, p.z, 26, 0xffcf3f, 8, 0.2);
         break;
@@ -383,6 +394,7 @@ const diagnostics = {
       enemies: run.enemies.length,
       gems: run.gems.length,
       shots: run.shots.length,
+      discoveries: run.discoveries.list.map(({ id, kind, x, z, golden, progress, pack, done }) => ({ id, kind, x, z, golden, progress, pack, done })),
       players: run.players.map((p) => ({
         x: p.x,
         y: p.y,

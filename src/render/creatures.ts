@@ -57,7 +57,8 @@ export class CreatureRenderer {
       const index = this.counts[e.type];
       if (index >= CAPACITY) continue;
       this.counts[e.type]++;
-      const hop = Math.abs(Math.sin(e.age * 9 + e.id));
+      // Sleeping guards only breathe.
+      const hop = e.asleep ? Math.sin(e.age * 2 + e.id) * 0.25 : Math.abs(Math.sin(e.age * 9 + e.id));
       const grow = Math.min(1, e.age * 4);
       const squash = e.flash > 0 ? 0.75 : 1;
       this.position.set(
@@ -65,7 +66,8 @@ export class CreatureRenderer {
         e.prevY + (e.y - e.prevY) * alpha + hop * 0.18,
         e.prevZ + (e.z - e.prevZ) * alpha,
       );
-      this.euler.set(0.1, e.facing, Math.sin(e.age * 9 + e.id) * 0.13);
+      if (e.asleep) this.euler.set(0.35, e.id * 2.4, 0.5);
+      else this.euler.set(0.1, e.facing, Math.sin(e.age * 9 + e.id) * 0.13);
       this.rotation.setFromEuler(this.euler);
       const s = e.scale * grow;
       this.scale.set((s * 1) / Math.sqrt(squash), s * squash * (0.94 + hop * 0.1), s / Math.sqrt(squash));

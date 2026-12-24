@@ -1,0 +1,188 @@
+import type { Run } from './run.ts';
+import { Rng } from './rng.ts';
+import { STEP, type Enemy, type Player } from './types.ts';
+import { rollOffer } from './upgrades.ts';
+import type { Spot } from './world.ts';
+
+export type DiscoveryKind = 'chest' | 'gong' | 'cushion';
+
+/** Something worth walking to. Each one pays out once. */
+export interface Discovery {
+  id: number;
+  kind: DiscoveryKind;
+  x: number;
+  y: number;
+  z: number;
+  angle: number;
+  /** Holds two Upgrades per player instead of one. */
+  golden: boolean;
+  /** 0..1 while somebody naps on a cushion. */
+  progress: number;
+  /** Pack members still standing after a gong was rung; -1 before that. */
+  pack: number;
+  done: boolean;
+  /** Seconds since it was finished. */
+  doneFor: number;
+}
+
+/** How close a player must get to open a chest or ring a gong. */
+export const TOUCH_RANGE = 2;
+export const CUSHION_RADIUS = 4;
+const NAP_SECONDS = 7;
+/** Chance that a chest turns out golden, before luck. */
+const GOLDEN = 0.12;
+const OPENING: DiscoveryKind[] = ['chest', 'chest', 'gong', 'chest', 'cushion', 'chest', 'chest', 'gong', 'chest', 'cushion'];
+/** Kinds that keep arriving later in the Run. */
+const LATER: DiscoveryKind[] = ['chest', 'chest', 'gong', 'cushion'];
+const ARRIVAL_SECONDS = 45;
+const MAX_OPEN = 10;
+/** Finished discoveries stay visible for a while, so players know where they have been. */
+const LINGER_SECONDS = 25;
+
+/** Seeded chests, events and guards on top of the authored map. */
+export class Discoveries {
+  readonly list: Discovery[] = [];
+  private readonly rng: Rng;
+  private readonly rewardRngs: Rng[];
+  private nextId = 1;
+  private nextArrival = ARRIVAL_SECONDS;
+
+  constructor(
+    private readonly run: Run,
+    seed: number,
+  ) {
+    this.rng = Rng.stream(seed, 'discoveries');
+    this.rewardRngs = run.players.map((_, i) => Rng.stream(seed, `rewards${i}`));
+    OPENING.forEach((kind, i) => {
+      // The first chest is always close enough to teach what the glow means.
+      const found = this.place(kind, i === 0 ? 32 : Infinity);
+      if (found && i > 0 && kind === 'chest' && this.rng.chance(0.7)) this.postGuards(found);
+    });
+  }
+
+  update(): void {
+    this.arrive();
+    let kept = 0;
+    for (const d of this.list) {
+      if (d.done) d.doneFor += STEP;
+      else if (d.kind === 'cushion') this.nap(d);
+      else if (d.pack < 0) this.touch(d);
+      if (d.doneFor < LINGER_SECONDS) this.list[kept++] = d;
+    }
+    this.list.length = kept;
+  }
+
+  /** The last member of a pack leaves a golden chest where the gong stood. */
+  enemyKilled(e: Enemy): void {
+    const gong = e.pack ? this.list.find((d) => d.id === e.pack) : undefined;
+    if (!gong || --gong.pack > 0) return;
+    gong.kind = 'chest';
+    gong.golden = true;
+    gong.pack = -1;
+    this.run.events.push({ type: 'discovery', what: 'pack-beaten', player: -1, x: gong.x, y: gong.y, z: gong.z });
+  }
+
+  private arrive(): void {
+    if (this.run.time < this.nextArrival) return;
+    this.nextArrival += ARRIVAL_SECONDS;
+    if (this.list.filter((d) => !d.done).length < MAX_OPEN) this.place(this.rng.pick(LATER));
+  }
+
+  private place(kind: DiscoveryKind, within = Infinity): Discovery | undefined {
+    const free = (s: Spot) =>
+      Math.hypot(s.x, s.z) <= within &&
+      this.list.every((d) => Math.hypot(d.x - s.x, d.z - s.z) > 9) &&
+      this.run.players.every((p) => Math.hypot(p.x - s.x, p.z - s.z) > 14);
+    const spots = this.run.world.spots.filter(free);
+    if (!spots.length) return undefined;
+    const { x, z } = this.rng.pick(spots);
+    const discovery: Discovery = {
+      id: this.nextId++,
+      kind,
+      x,
+      y: this.run.world.height(x, z),
+      z,
+      angle: this.rng.range(0, Math.PI * 2),
+      golden: false,
+      progress: 0,
+      pack: -1,
+      done: false,
+      doneFor: 0,
+    };
+    this.list.push(discovery);
+    return discovery;
+  }
+
+  private postGuards(d: Discovery): void {
+    const count = 3 + this.rng.int(4);
+    for (let i = 0; i < count; i++) {
+      const a = ((i + this.rng.next() * 0.6) / count) * Math.PI * 2;
+      const r = this.rng.range(2.4, 4.5);
+      this.run.spawnEnemy('rat', d.x + Math.sin(a) * r, d.z + Math.cos(a) * r).asleep = true;
+    }
+  }
+
+  /** The closest player able to act within reach. */
+  private visitor(d: Discovery, range: number): Player | undefined {
+    let best: Player | undefined;
+    let bestD = range;
+    for (const p of this.run.players) {
+      const distance = Math.hypot(p.x - d.x, p.z - d.z);
+      if (p.downed || distance > bestD) continue;
+      bestD = distance;
+      best = p;
+    }
+    return best;
+  }
+
+  private touch(d: Discovery): void {
+    const p = this.visitor(d, TOUCH_RANGE);
+    if (!p) return;
+    if (d.kind === 'gong') this.ring(d, p);
+    else this.open(d, p);
+  }
+
+  /** Everyone gets a reward for their own Build, so partners never race for a chest. */
+  private open(d: Discovery, opener: Player): void {
+    d.done = true;
+    d.golden ||= this.rng.chance(GOLDEN * opener.stats.luck);
+    this.run.events.push({ type: 'discovery', what: d.golden ? 'golden-chest' : 'chest', player: opener.id, x: d.x, y: d.y, z: d.z });
+    for (const p of this.run.players) {
+      for (let i = 0; i < (d.golden ? 2 : 1); i++) {
+        const [choice] = rollOffer(p, this.rewardRngs[p.id]).options;
+        this.run.give(p, choice.id);
+        this.run.events.push({ type: 'reward', player: p.id, id: choice.id, level: choice.level });
+      }
+    }
+  }
+
+  private ring(d: Discovery, p: Player): void {
+    d.pack = 8 + Math.min(16, Math.floor(this.run.time / 45)) + (this.run.players.length > 1 ? 4 : 0);
+    const turn = this.rng.range(0, Math.PI * 2);
+    for (let i = 0; i < d.pack; i++) {
+      const a = turn + (i / d.pack) * Math.PI * 2;
+      let x = d.x + Math.sin(a) * 12;
+      let z = d.z + Math.cos(a) * 12;
+      const pull = Math.min(1, (this.run.world.radius - 2) / Math.hypot(x, z));
+      x *= pull;
+      z *= pull;
+      this.run.spawnEnemy('rat', x, z).pack = d.id;
+    }
+    this.run.events.push({ type: 'discovery', what: 'gong', player: p.id, x: d.x, y: d.y, z: d.z });
+  }
+
+  private nap(d: Discovery): void {
+    const p = this.visitor(d, CUSHION_RADIUS);
+    if (!p) return;
+    d.progress = Math.min(1, d.progress + STEP / NAP_SECONDS);
+    if (d.progress < 1) return;
+    d.done = true;
+    for (const each of this.run.players) if (!each.downed) each.hp = each.stats.maxHp;
+    const value = Math.ceil(this.run.experienceNeeded / 12);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      this.run.dropExperience(d.x + Math.sin(a) * 1.6, d.z + Math.cos(a) * 1.6, value);
+    }
+    this.run.events.push({ type: 'discovery', what: 'nap', player: p.id, x: d.x, y: d.y, z: d.z });
+  }
+}

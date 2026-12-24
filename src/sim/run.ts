@@ -1,4 +1,5 @@
 import { CHARACTERS, ENEMIES } from './content.ts';
+import { Discoveries } from './discoveries.ts';
 import { SpatialGrid } from './grid.ts';
 import { Rng } from './rng.ts';
 import {
@@ -38,6 +39,8 @@ const MAX_ENEMIES = 420;
 const MAX_GEMS = 350;
 /** Chance that an enemy leaves a bigger pickup, before luck. */
 const LUCKY_DROP = 0.04;
+/** Distance at which sleeping guards notice a player. */
+const WAKE_RANGE = 9;
 
 /**
  * One Run, independent from rendering and devices. Everything observable happens
@@ -52,6 +55,7 @@ export class Run {
   readonly shots: Shot[] = [];
   /** Presentation events since the caller last cleared them. */
   readonly events: RunEvent[] = [];
+  readonly discoveries: Discoveries;
   phase: RunPhase = 'active';
   time = 0;
   /** All Experience collected in this Run. */
@@ -79,6 +83,7 @@ export class Run {
     this.lootRng = Rng.stream(options.seed, 'loot');
     this.upgradeRngs = options.players.map((_, i) => Rng.stream(options.seed, `upgrades${i}`));
     this.players = options.players.map((p, i) => this.createPlayer(i, p.character, options.players.length));
+    this.discoveries = new Discoveries(this, options.seed);
   }
 
   step(inputs: readonly PlayerInput[]): void {
@@ -91,6 +96,7 @@ export class Run {
     this.moveEnemies();
     for (const p of this.players) if (!p.downed) for (const w of p.weapons) useWeapon(this, p, w);
     moveShots(this);
+    this.discoveries.update();
     this.moveGems();
     this.sweepDead();
     if (this.players.every((p) => p.downed)) this.phase = 'defeat';
@@ -116,9 +122,7 @@ export class Run {
     if (this.phase !== 'levelup' || !offer || offer.picked >= 0 || !offer.options[index]) return false;
     offer.picked = index;
     const p = this.players[player];
-    const { id } = offer.options[index];
-    grant(p, id);
-    this.useInstant(p, id);
+    this.give(p, offer.options[index].id);
     if (this.offers.some((o) => o.picked < 0)) return true;
     this.offers = [];
     this.phase = 'active';
@@ -126,6 +130,12 @@ export class Run {
     for (const each of this.players) each.invulnerable = Math.max(each.invulnerable, 0.6);
     this.offerLevelUp();
     return true;
+  }
+
+  /** Adds one Upgrade to a player's Build and applies one-time treats. */
+  give(p: Player, id: UpgradeId): void {
+    grant(p, id);
+    this.useInstant(p, id);
   }
 
   private offerLevelUp(): void {
@@ -167,6 +177,8 @@ export class Run {
       flash: 0,
       age: 0,
       attack: 0,
+      asleep: false,
+      pack: 0,
       dead: false,
     };
     this.enemies.push(enemy);
@@ -355,7 +367,8 @@ export class Run {
       e.attack = Math.max(0, e.attack - STEP);
       const def = ENEMIES[e.type];
       const target = this.nearestPlayer(e.x, e.z);
-      if (target) {
+      if (e.asleep && target && Math.hypot(target.x - e.x, target.z - e.z) < WAKE_RANGE) e.asleep = false;
+      if (target && !e.asleep) {
         const dx = target.x - e.x;
         const dz = target.z - e.z;
         const d = Math.hypot(dx, dz) || 0.001;
@@ -438,6 +451,7 @@ export class Run {
     const amount = base * (crit ? 2 : 1);
     e.hp -= amount;
     e.flash = 0.12;
+    e.asleep = false;
     e.kx += kx * knock;
     e.kz += kz * knock;
     p.damageDealt += amount;
@@ -447,6 +461,7 @@ export class Run {
     p.kills++;
     this.kills++;
     this.events.push({ type: 'kill', x: e.x, y: e.y, z: e.z, enemy: e.type });
+    this.discoveries.enemyKilled(e);
     const lucky = this.lootRng.chance(LUCKY_DROP * p.stats.luck);
     this.dropExperience(e.x, e.z, ENEMIES[e.type].xp * (lucky ? 5 : 1));
   }

@@ -99,6 +99,10 @@ export interface Enemy {
   age: number;
   /** Seconds until this enemy can bite again. */
   attack: number;
+  /** Guards rest until a player comes close or hurts them. */
+  asleep: boolean;
+  /** Discovery that called this enemy, or 0. */
+  pack: number;
   dead: boolean;
 }
 
@@ -139,6 +143,8 @@ export interface Gem {
   target: number;
 }
 
+export type DiscoveryMoment = 'chest' | 'golden-chest' | 'gong' | 'pack-beaten' | 'nap';
+
 /** Things that happened during a step, for presentation only. */
 export type RunEvent =
   | { type: 'slash'; player: number; x: number; y: number; z: number; angle: number; arc: number; reach: number }
@@ -151,4 +157,6 @@ export type RunEvent =
   | { type: 'downed'; player: number }
   | { type: 'revived'; player: number }
   | { type: 'blast'; source: UpgradeId; player: number; x: number; y: number; z: number; reach: number }
-  | { type: 'levelup'; level: number };
+  | { type: 'levelup'; level: number }
+  | { type: 'discovery'; what: DiscoveryMoment; player: number; x: number; y: number; z: number }
+  | { type: 'reward'; player: number; id: UpgradeId; level: number };

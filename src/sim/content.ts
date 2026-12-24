@@ -1,4 +1,4 @@
-import type { CharacterId, EnemyId, InstantId, PassiveId, Stats, UpgradeId, WeaponId } from './types.ts';
+import type { CharacterId, EnemyId, EvolutionId, InstantId, PassiveId, Stats, UpgradeId, WeaponId } from './types.ts';
 
 export interface CharacterDef {
   name: string;
@@ -17,6 +17,7 @@ const BASE: Stats = {
   pickupRadius: 2.6,
   dodgeCooldown: 1.3,
   luck: 1,
+  regen: 0,
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -97,7 +98,58 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
       'Every flop sends shock waves rolling in all directions.',
     ],
   },
+  yarn: {
+    name: 'Yarn Balls',
+    cooldown: 3.6,
+    levels: [
+      'Two balls of yarn roll circles around you.',
+      'Much bigger balls that roll for longer.',
+      'Four balls instead of two.',
+      'Yarn sends enemies flying.',
+      'A second ring rolls the other way.',
+    ],
+  },
+  hairball: {
+    name: 'Hairball',
+    cooldown: 2.3,
+    levels: [
+      'Coughs up a hairball. Its puddle hurts and slows enemies.',
+      'Much wider puddles.',
+      'Coughs up two at once.',
+      'Puddles stay twice as long.',
+      'Puddles explode when they dry up.',
+    ],
+  },
 };
+
+/** A maxed Weapon turns into its Evolution once the player also owns the Passive. */
+export const EVOLUTIONS: Record<EvolutionId, UpgradeDef & { weapon: WeaponId; passive: PassiveId; cooldown: number }> = {
+  tornado: {
+    name: 'Cat Tornado',
+    weapon: 'claws',
+    passive: 'zoomies',
+    cooldown: 1.5,
+    levels: ['Claws become tornadoes that hunt enemies and suck them in.'],
+  },
+  fortune: {
+    name: 'Fortune Cat',
+    weapon: 'amulet',
+    passive: 'bell',
+    cooldown: 1.15,
+    levels: ['Every coin that hits throws off another coin.'],
+  },
+  meteors: {
+    name: 'Meteor Flop',
+    weapon: 'slam',
+    passive: 'springs',
+    cooldown: 1.9,
+    levels: ['Every flop rains burning rocks on everything around you.'],
+  },
+};
+
+/** Room in a Build. Choosing what to leave out is what makes Builds different. */
+export const WEAPON_SLOTS = 4;
+export const PASSIVE_SLOTS = 5;
 
 export const PASSIVES: Record<PassiveId, UpgradeDef> = {
   catnip: {
@@ -120,6 +172,26 @@ export const PASSIVES: Record<PassiveId, UpgradeDef> = {
     name: 'Hiss',
     levels: ['Getting hurt blasts nearby enemies away.', 'A bigger, louder hiss.', 'A hiss heard across the forest.'],
   },
+  tuna: {
+    name: 'Tuna Can',
+    levels: ['More health, and it slowly comes back.', 'Even more health, back even faster.', 'Practically a second cat.'],
+  },
+  post: {
+    name: 'Scratching Post',
+    levels: ['Everything you do hits harder.', 'Hits much harder.', 'Hits absurdly hard.'],
+  },
+  bell: {
+    name: 'Golden Bell',
+    levels: ['More critical hits and better loot.', 'Even luckier.', 'The house never wins.'],
+  },
+  springs: {
+    name: 'Springy Paws',
+    levels: ['Landing from a jump shakes the ground.', 'Jump again in mid-air and land harder.', 'Two mid-air jumps and huge landings.'],
+  },
+  copycat: {
+    name: 'Copycat',
+    levels: ['Every fourth attack happens twice.', 'Every third attack happens twice.', 'Every other attack happens twice.'],
+  },
 };
 
 /** One-time treats, offered only when a Build has nothing left to improve. */
@@ -129,7 +201,7 @@ export const INSTANTS: Record<InstantId, UpgradeDef> = {
   shiny: { name: 'Shiny Thing', levels: ['Pull in all Experience on the ground now.'] },
 };
 
-export const UPGRADES: Record<UpgradeId, UpgradeDef> = { ...WEAPONS, ...PASSIVES, ...INSTANTS };
+export const UPGRADES: Record<UpgradeId, UpgradeDef> = { ...WEAPONS, ...EVOLUTIONS, ...PASSIVES, ...INSTANTS };
 
 export interface EnemyDef {
   name: string;

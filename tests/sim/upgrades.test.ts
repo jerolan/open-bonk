@@ -1,27 +1,19 @@
 import { expect, test } from 'vitest';
 import { PASSIVES, WEAPONS } from '../../src/sim/content.ts';
-import type { Run } from '../../src/sim/run.ts';
-import type { UpgradeId } from '../../src/sim/types.ts';
-import { act, newRun, reachLevelUp } from './helpers.ts';
+import { act, build, idsFor, newRun, reachLevelUp } from './helpers.ts';
 
-const idsFor = (run: Run, player: number) => run.offers[player].options.map((o) => o.id);
-
-/** Levels up until each player has taken what they want, choosing only from real offers. */
-function build(run: Run, ...wishes: UpgradeId[][]): void {
-  const left = wishes.map((w) => [...w]);
-  for (let n = 0; n < 200 && left.some((w) => w.length); n++) {
-    reachLevelUp(run);
-    left.forEach((wish, i) => {
-      const ids = idsFor(run, i);
-      const at = ids.findIndex((id) => wish.includes(id));
-      if (at >= 0) wish.splice(wish.indexOf(ids[at]), 1);
-      // Otherwise takes something no wish mentions, to keep the Builds distinct.
-      run.choose(i, at >= 0 ? at : Math.max(0, ids.findIndex((id) => !wishes.flat().includes(id))));
-    });
-  }
-  expect(left.flat()).toEqual([]);
-  run.enemies.length = 0;
-}
+test('a Big Boo taken after enemies fell still blasts the ones that are left', () => {
+  const run = newRun(3);
+  const [p] = run.players;
+  for (let n = 0; n < 6; n++) run.spawnEnemy('rat', p.x + 2, p.z + n * 0.2).hp = 1;
+  const survivor = run.spawnEnemy('rat', p.x - 5, p.z);
+  survivor.hp = 1e6;
+  for (let i = 0; i < 90; i++) run.step([]);
+  expect(run.kills).toBeGreaterThan(0);
+  const before = survivor.hp;
+  run.give(p, 'boo');
+  expect(survivor.hp).toBeLessThan(before);
+});
 
 test('Experience picked up by either player advances one shared level exactly once', () => {
   for (const collector of [0, 1]) {
@@ -113,13 +105,15 @@ test('a finished Build is still offered three useful options', () => {
   reachLevelUp(run);
   run.players[0].hp = 10;
   run.choose(0, idsFor(run, 0).indexOf('snack'));
-  expect(run.players[0].hp).toBe(60);
+  expect(run.players[0].hp).toBe(10 + run.players[0].stats.maxHp / 2);
 });
 
 test('two Builds in one Run play differently: one cuts a crowd down, the other gathers and escapes', () => {
   const run = newRun(4, 'taiga', 'taiga');
   build(run, ['claws', 'claws', 'paws', 'paws'], ['zoomies', 'zoomies', 'whiskers', 'whiskers']);
   const [fighter, runner] = run.players;
+  // Whatever else they picked up on the way does not count.
+  for (const p of run.players) p.weapons = p.weapons.slice(0, 1);
   fighter.x = -40;
   runner.x = 40;
 

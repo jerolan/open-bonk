@@ -1,8 +1,8 @@
-import { CHARACTERS, UPGRADES } from '../sim/content.ts';
+import { CHARACTERS, EVOLUTIONS, UPGRADES } from '../sim/content.ts';
 import { CUSHION_RADIUS, type Discovery } from '../sim/discoveries.ts';
 import type { ViewAngles } from '../render/renderer.ts';
 import { REVIVE_RANGE, type Run } from '../sim/run.ts';
-import type { DiscoveryMoment, Player, UpgradeId } from '../sim/types.ts';
+import type { DiscoveryMoment, EvolutionId, Player, UpgradeId } from '../sim/types.ts';
 import { icon } from './icons.ts';
 import { clock } from './menu.ts';
 
@@ -135,8 +135,14 @@ export class Hud {
   }
 
   reward(player: number, id: UpgradeId, level: number): void {
+    // Evolutions have their own, bigger moment.
+    if (id in EVOLUTIONS) return;
     const { name, levels } = UPGRADES[id];
     this.toast(player, `${icon(id)}<span><b>${name}${level > 1 ? ` ${level}` : ''}</b>${levels[level - 1] ?? levels[0]}</span>`);
+  }
+
+  evolved(player: number, id: EvolutionId): void {
+    this.toast(player, `${icon(id)}<span><b>Evolved: ${EVOLUTIONS[id].name}!</b>${EVOLUTIONS[id].levels[0]}</span>`);
   }
 
   private toast(player: number, html: string): void {
@@ -151,11 +157,11 @@ export class Hud {
   }
 
   private showBuild(panel: PlayerPanel, p: Player): void {
-    const items = [...p.weapons.map((w) => [w.id, w.level] as const), ...(Object.entries(p.passives) as [UpgradeId, number][])];
+    const items = [...p.weapons.map((w) => (w.evolution ? ([w.evolution, 0] as const) : ([w.id, w.level] as const))), ...(Object.entries(p.passives) as [UpgradeId, number][])];
     const key = items.join();
     if (key === panel.shown) return;
     panel.shown = key;
-    panel.build.innerHTML = items.map(([id, level]) => `<li title="${UPGRADES[id].name}">${icon(id)}<b>${level}</b></li>`).join('');
+    panel.build.innerHTML = items.map(([id, level]) => `<li title="${UPGRADES[id].name}" ${level ? '' : 'class="evolved"'}>${icon(id)}${level ? `<b>${level}</b>` : ''}</li>`).join('');
   }
 
   hurt(player: number): void {

@@ -1,10 +1,11 @@
 export const STEP = 1 / 60;
 
 export type CharacterId = 'cabesita' | 'kobe' | 'taiga' | 'wallenna';
-export type WeaponId = 'claws' | 'jabs' | 'amulet' | 'slam';
-export type PassiveId = 'catnip' | 'paws' | 'zoomies' | 'whiskers' | 'hiss';
+export type WeaponId = 'claws' | 'jabs' | 'amulet' | 'slam' | 'yarn' | 'hairball';
+export type EvolutionId = 'tornado' | 'fortune' | 'meteors';
+export type PassiveId = 'catnip' | 'paws' | 'zoomies' | 'whiskers' | 'hiss' | 'tuna' | 'post' | 'bell' | 'springs' | 'copycat';
 export type InstantId = 'snack' | 'boo' | 'shiny';
-export type UpgradeId = WeaponId | PassiveId | InstantId;
+export type UpgradeId = WeaponId | EvolutionId | PassiveId | InstantId;
 export type EnemyId = 'rat';
 
 /** One player's intent for one simulation step. Movement is already in world space. */
@@ -30,14 +31,20 @@ export interface Stats {
   dodgeCooldown: number;
   /** Multiplies critical hits and the chance of finding better loot. */
   luck: number;
+  /** Health recovered per second. */
+  regen: number;
 }
 
 export interface WeaponState {
   id: WeaponId;
   level: number;
+  /** The transformed attack that replaced the original one. */
+  evolution: EvolutionId | null;
   cooldown: number;
   /** Attacks made so far; some levels change every nth one. */
   swings: number;
+  /** Full attacks made, without counting follow-up hits. */
+  uses: number;
   /** Follow-up hits still to come, and seconds until the next. */
   echoes: number;
   echoIn: number;
@@ -58,6 +65,10 @@ export interface Player {
   grounded: boolean;
   coyote: number;
   jumpBuffer: number;
+  /** Mid-air jumps left before touching the ground. */
+  airJumps: number;
+  /** Airborne because of a jump, not a ledge. */
+  leaping: boolean;
   dodgeTime: number;
   dodgeCooldown: number;
   dodgeX: number;
@@ -101,14 +112,28 @@ export interface Enemy {
   attack: number;
   /** Guards rest until a player comes close or hurts them. */
   asleep: boolean;
+  /** Seconds left of being stuck in something sticky. */
+  slowed: number;
   /** Discovery that called this enemy, or 0. */
   pack: number;
   dead: boolean;
 }
 
-/** A flying attack. */
+/** How a shot travels. */
+export type ShotMotion =
+  | { kind: 'straight' }
+  /** Seeks the next enemy after each hit. */
+  | { kind: 'seek' }
+  /** Circles its owner. */
+  | { kind: 'orbit'; distance: number; angle: number; spin: number }
+  /** Flies over everything and only acts where it lands. */
+  | { kind: 'lob'; apex: number; total: number };
+
+export type ShotLook = WeaponId | EvolutionId | 'puddle';
+
+/** An attack that lives in the world for a while. */
 export interface Shot {
-  weapon: WeaponId;
+  look: ShotLook;
   player: number;
   x: number;
   y: number;
@@ -125,8 +150,15 @@ export interface Shot {
   life: number;
   /** Enemies it can still hit. */
   hits: number;
-  /** Seeks the next enemy after each hit. */
-  homing: boolean;
+  motion: ShotMotion;
+  /** Seconds until it may hit the same enemies again; 0 means never. */
+  rehit: number;
+  rehitIn: number;
+  /** Drags nearby enemies toward its center. */
+  pull: number;
+  sticky: boolean;
+  /** Every hit throws off a smaller coin. */
+  splits: boolean;
   /** Damage multiplier applied after each hit. */
   growth: number;
   /** Enemies it may not hit again. */
@@ -158,5 +190,6 @@ export type RunEvent =
   | { type: 'revived'; player: number }
   | { type: 'blast'; source: UpgradeId; player: number; x: number; y: number; z: number; reach: number }
   | { type: 'levelup'; level: number }
+  | { type: 'evolved'; player: number; id: EvolutionId }
   | { type: 'discovery'; what: DiscoveryMoment; player: number; x: number; y: number; z: number }
   | { type: 'reward'; player: number; id: UpgradeId; level: number };

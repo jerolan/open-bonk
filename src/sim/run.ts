@@ -1,4 +1,4 @@
-import { CHARACTERS, ENEMIES } from './content.ts';
+import { CHARACTERS, ENEMIES, EVOLUTIONS } from './content.ts';
 import { Discoveries } from './discoveries.ts';
 import { SpatialGrid } from './grid.ts';
 import { Rng } from './rng.ts';
@@ -8,6 +8,7 @@ import {
   type CharacterId,
   type Enemy,
   type EnemyId,
+  type EvolutionId,
   type Gem,
   type Player,
   type PlayerInput,
@@ -136,6 +137,7 @@ export class Run {
   give(p: Player, id: UpgradeId): void {
     grant(p, id);
     this.useInstant(p, id);
+    if (id in EVOLUTIONS) this.events.push({ type: 'evolved', player: p.id, id: id as EvolutionId });
   }
 
   private offerLevelUp(): void {
@@ -149,7 +151,11 @@ export class Run {
 
   private useInstant(p: Player, id: UpgradeId): void {
     if (id === 'snack' && !p.downed) p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.maxHp / 2);
-    if (id === 'boo') this.blast(p, 'boo', p.x, p.z, 14, 10, 40);
+    if (id === 'boo') {
+      // Choices happen between steps, after the fallen were swept out of the grid's list.
+      this.grid.rebuild(this.enemies);
+      this.blast(p, 'boo', p.x, p.z, 14, 10, 40);
+    }
     if (id === 'shiny') for (const g of this.gems) g.target = p.id;
   }
 
@@ -178,6 +184,7 @@ export class Run {
       age: 0,
       attack: 0,
       asleep: false,
+      slowed: 0,
       pack: 0,
       dead: false,
     };
@@ -204,6 +211,8 @@ export class Run {
       grounded: true,
       coyote: 0,
       jumpBuffer: 0,
+      airJumps: 0,
+      leaping: false,
       dodgeTime: 0,
       dodgeCooldown: 0,
       dodgeX: 0,
@@ -237,6 +246,7 @@ export class Run {
     let mx = 0;
     let mz = 0;
     if (!p.downed) {
+      p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.regen * STEP);
       const length = Math.hypot(input.moveX, input.moveZ);
       const scale = length > 1 ? 1 / length : 1;
       mx = input.moveX * scale;
@@ -252,7 +262,9 @@ export class Run {
         p.invulnerable = Math.max(p.invulnerable, DODGE_TIME + 0.1);
         this.events.push({ type: 'dodge', player: p.id });
       }
-      if (p.jumpBuffer > 0 && p.coyote > 0) {
+      if (p.jumpBuffer > 0 && (p.coyote > 0 || p.airJumps > 0)) {
+        if (p.coyote <= 0) p.airJumps--;
+        p.leaping = true;
         p.vy = JUMP_SPEED;
         p.grounded = false;
         p.coyote = 0;
@@ -279,9 +291,17 @@ export class Run {
       p.y = floor;
       p.vy = 0;
       p.grounded = true;
+      if (p.leaping) this.land(p);
+      p.leaping = false;
+      p.airJumps = Math.max(0, passiveLevel(p, 'springs') - 1);
     } else {
       p.grounded = false;
     }
+  }
+
+  private land(p: Player): void {
+    const level = passiveLevel(p, 'springs');
+    if (level && !p.downed) this.blast(p, 'springs', p.x, p.z, (2 + level) * p.stats.area, 8 + 10 * level, 18);
   }
 
   private bonkWithDodge(p: Player): void {
@@ -365,6 +385,7 @@ export class Run {
       e.age += STEP;
       e.flash = Math.max(0, e.flash - STEP);
       e.attack = Math.max(0, e.attack - STEP);
+      e.slowed = Math.max(0, e.slowed - STEP);
       const def = ENEMIES[e.type];
       const target = this.nearestPlayer(e.x, e.z);
       if (e.asleep && target && Math.hypot(target.x - e.x, target.z - e.z) < WAKE_RANGE) e.asleep = false;
@@ -374,8 +395,9 @@ export class Run {
         const d = Math.hypot(dx, dz) || 0.001;
         e.facing = Math.atan2(dx, dz);
         if (d > e.radius + PLAYER_RADIUS * 0.6) {
-          e.x += (dx / d) * def.speed * STEP;
-          e.z += (dz / d) * def.speed * STEP;
+          const speed = def.speed * (e.slowed > 0 ? 0.4 : 1);
+          e.x += (dx / d) * speed * STEP;
+          e.z += (dz / d) * speed * STEP;
         }
         // Jumping over an enemy is a legitimate way to avoid it.
         if (e.attack === 0 && d < e.radius + PLAYER_RADIUS + 0.15 && target.y - e.y < 1.3) {

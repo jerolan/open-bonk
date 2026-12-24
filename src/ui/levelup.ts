@@ -1,18 +1,26 @@
 import { KEYBOARD } from '../input/devices.ts';
 import type { Controls } from '../input/controls.ts';
 import type { PlayerSlots } from '../input/slots.ts';
-import { INSTANTS, UPGRADES, WEAPONS } from '../sim/content.ts';
+import { EVOLUTIONS, INSTANTS, UPGRADES, WEAPONS } from '../sim/content.ts';
 import type { Run } from '../sim/run.ts';
-import type { Choice } from '../sim/upgrades.ts';
+import type { Player } from '../sim/types.ts';
+import { partnerOf, type Choice } from '../sim/upgrades.ts';
 import { icon } from './icons.ts';
 
 /** Buttons mashed during combat must not choose an Upgrade by accident. */
 const GUARD_MS = 450;
 
 const kindOf = ({ id, level }: Choice) => {
+  if (id in EVOLUTIONS) return 'Evolution!';
   if (id in INSTANTS) return 'Right now';
   if (level > 1) return `Level ${level}`;
   return id in WEAPONS ? 'New Weapon' : 'New Passive';
+};
+
+/** Lets players find Evolutions by reading, without spoiling what they become. */
+const pairing = (p: Player, { id }: Choice) => {
+  const partner = partnerOf(p, id);
+  return partner ? `<small class="pair">${icon(partner)} ${id in WEAPONS ? 'Can evolve with' : 'Helps evolve'} ${UPGRADES[partner].name}</small>` : '';
 };
 
 /**
@@ -55,8 +63,8 @@ export class LevelUpLayer {
         const lost = slots.owners[i] === null;
         const cards = offer.options
           .map(
-            (c, n) => `<button class="btn card ${c.level === 1 && !(c.id in INSTANTS) ? 'new' : ''}" data-pick="${i}:${n}" ${waiting ? 'disabled' : ''} ${offer.picked === n ? 'data-picked' : ''}>
-              ${icon(c.id)}<span><b>${UPGRADES[c.id].name}</b><em>${kindOf(c)}</em><small>${UPGRADES[c.id].levels[c.level - 1]}</small></span></button>`,
+            (c, n) => `<button class="btn card ${c.id in EVOLUTIONS ? 'evolution' : c.level === 1 && !(c.id in INSTANTS) ? 'new' : ''}" data-pick="${i}:${n}" ${waiting ? 'disabled' : ''} ${offer.picked === n ? 'data-picked' : ''}>
+              ${icon(c.id)}<span><b>${UPGRADES[c.id].name}</b><em>${kindOf(c)}</em><small>${UPGRADES[c.id].levels[c.level - 1]}</small>${pairing(run.players[i], c)}</span></button>`,
           )
           .join('');
         const note = waiting ? 'Waiting for your partner...' : lost ? 'Press A or Enter on a free device to choose.' : 'Choose one';

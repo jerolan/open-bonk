@@ -61,7 +61,8 @@ test('two synthetic controllers join, act at once and survive a disconnect', asy
 
 test('a co-op Run with keyboard and controller ends when both are Downed and restarts', async ({ page }) => {
   await installPads(page);
-  await page.goto('?seed=3&speed=20');
+  // In this seed two players who never move fall early; most others last for minutes.
+  await page.goto('?seed=23&speed=20');
   await connect(page, 0);
   await page.getByRole('button', { name: /Local Co-op/ }).click();
   await page.keyboard.press('Enter');

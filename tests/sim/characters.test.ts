@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 import { CHARACTERS, WEAPONS } from '../../src/sim/content.ts';
-import type { Run } from '../../src/sim/run.ts';
 import type { CharacterId, WeaponId } from '../../src/sim/types.ts';
 import { act, newRun, reachLevelUp } from './helpers.ts';
 
@@ -95,32 +94,36 @@ test('the same kills leave Cabesita more Experience', () => {
 });
 
 test.each(CATS)('%s can pick up and use every other Weapon', (id) => {
-  const run: Run = newRun(2, id, 'taiga');
-  const [p] = run.players;
-  const all = Object.keys(WEAPONS) as WeaponId[];
-  for (let n = 0; n < 200 && p.weapons.length < all.length; n++) {
-    reachLevelUp(run);
-    const at = run.offers[0].options.findIndex((o) => o.id in WEAPONS && !p.weapons.some((w) => w.id === o.id));
-    run.choose(0, Math.max(0, at));
-    run.choose(1, 0);
-    run.enemies.length = 0;
-  }
-  expect(p.weapons.map((w) => w.id).sort()).toEqual([...all].sort());
-  expect(run.players[1].character).toBe('taiga');
+  const missing = new Set(Object.keys(WEAPONS) as WeaponId[]);
+  // A Build holds four Weapons, so it takes more than one Run to try them all.
+  for (let seed = 1; seed <= 8 && missing.size; seed++) {
+    const run = newRun(seed, id, 'taiga');
+    const [p] = run.players;
+    for (let n = 0; n < 60 && p.weapons.length < 4; n++) {
+      reachLevelUp(run);
+      const fresh = run.offers[0].options.findIndex((o) => missing.has(o.id as WeaponId) && !p.weapons.some((w) => w.id === o.id));
+      run.choose(0, Math.max(0, fresh));
+      run.choose(1, 0);
+      run.enemies.length = 0;
+    }
+    expect(run.players[1].character).toBe('taiga');
 
-  // Each one hurts something when it is the only one ready.
-  for (const w of p.weapons) {
-    run.enemies.length = 0;
-    run.shots.length = 0;
-    for (const o of p.weapons) Object.assign(o, { cooldown: o === w ? 0 : 99, echoes: 0 });
-    run.players[1].x = -40;
-    run.players[1].z = -40;
-    for (const o of run.players[1].weapons) o.cooldown = 99;
-    const e = run.spawnEnemy('rat', p.x + 2, p.z);
-    e.hp = 1e6;
-    for (let i = 0; i < 60; i++) run.step([]);
-    expect(e.hp, w.id).toBeLessThan(1e6);
+    // Each one hurts something when it is the only one ready.
+    for (const w of p.weapons) {
+      run.enemies.length = 0;
+      run.shots.length = 0;
+      for (const o of p.weapons) Object.assign(o, { cooldown: o === w ? 0 : 99, echoes: 0 });
+      run.players[1].x = -40;
+      run.players[1].z = -40;
+      for (const o of run.players[1].weapons) o.cooldown = 99;
+      const e = run.spawnEnemy('rat', p.x + 2, p.z);
+      e.hp = 1e6;
+      for (let i = 0; i < 90; i++) run.step([]);
+      expect(e.hp, w.id).toBeLessThan(1e6);
+      missing.delete(w.id);
+    }
   }
+  expect([...missing]).toEqual([]);
 });
 
 test('co-op players keep their own starting profile, even with the same cat', () => {

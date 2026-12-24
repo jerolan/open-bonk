@@ -7,7 +7,7 @@ import { PlayerSlots } from './input/slots.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
 import { Run } from './sim/run.ts';
-import { STEP, type CharacterId, type PlayerInput } from './sim/types.ts';
+import { STEP, type CharacterId, type PlayerInput, type UpgradeId } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
 import { LevelUpLayer } from './ui/levelup.ts';
 import { MenuLayer } from './ui/menu.ts';
@@ -255,6 +255,8 @@ function steer(index: number, c: Controls, dt: number): void {
   }
 }
 
+const BLAST_COLORS: Partial<Record<UpgradeId, number>> = { slam: 0xffd9a0, springs: 0xffd9a0, meteors: 0xff7a2e, hairball: 0xb4e04a };
+
 function present(active: Run): void {
   for (const e of active.events) {
     switch (e.type) {
@@ -286,12 +288,21 @@ function present(active: Run): void {
         break;
       }
       case 'blast':
-        renderer.effects.arc(e.x, e.y, e.z, 0, Math.PI * 2, e.reach, e.source === 'slam' ? 0xffd9a0 : 0xff9bd0, 0.4, 0.35);
-        if (e.source === 'slam') {
+        renderer.effects.arc(e.x, e.y, e.z, 0, Math.PI * 2, e.reach, BLAST_COLORS[e.source] ?? 0xff9bd0, 0.4, 0.35);
+        if (e.source === 'slam' || e.source === 'springs') {
           renderer.effects.burst(e.x, e.y, e.z, 12, 0xb98a56, 6, 0.26);
           renderer.addShake(e.player, 0.12);
+        } else if (e.source === 'meteors' || e.source === 'hairball') {
+          renderer.effects.burst(e.x, e.y, e.z, 8, BLAST_COLORS[e.source]!, 7, 0.24);
         }
         break;
+      case 'evolved': {
+        const p = active.players[e.player];
+        renderer.effects.burst(p.x, p.y + 1, p.z, 60, 0xffcf3f, 12, 0.3);
+        renderer.effects.arc(p.x, p.y + 0.5, p.z, 0, Math.PI * 2, 9, 0xffcf3f, 0.7, 0.4);
+        hud.evolved(e.player, e.id);
+        break;
+      }
       case 'discovery':
         hud.announce(e.what);
         renderer.effects.burst(e.x, e.y + 1, e.z, 34, e.what === 'gong' ? 0xff6a5a : 0xffcf3f, 9, 0.24);
@@ -405,7 +416,7 @@ const diagnostics = {
         grounded: p.grounded,
         dodgeTime: p.dodgeTime,
         character: p.character,
-        weapons: p.weapons.map(({ id, level }) => ({ id, level })),
+        weapons: p.weapons.map(({ id, level, evolution }) => ({ id, level, evolution })),
         passives: { ...p.passives },
       })),
     },

@@ -1,4 +1,4 @@
-# retro-survivors
+# open-bonk
 
 ## Agent skills
 

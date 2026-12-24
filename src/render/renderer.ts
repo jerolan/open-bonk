@@ -1,0 +1,191 @@
+import * as THREE from 'three';
+import type { Run } from '../sim/run.ts';
+import type { CharacterId, Gem } from '../sim/types.ts';
+import { createWorld } from '../sim/world.ts';
+import { CatModel } from './cat.ts';
+import { CreatureRenderer } from './creatures.ts';
+import { Effects } from './effects.ts';
+import { buildForest, SKY_COLOR } from './forest.ts';
+import { Sculpture, snapResolution } from './retro.ts';
+
+const CAMERA_DISTANCE = 9;
+const GEMS = 400;
+const SHADOWS = 600;
+
+export interface ViewAngles {
+  yaw: number;
+  pitch: number;
+}
+
+/** Draws the shared world. It reads the Run and never changes it. */
+export class GameRenderer {
+  readonly effects = new Effects();
+  /** Lines of the virtual screen; lower is chunkier. */
+  verticalResolution = 480;
+  private readonly gl: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly cameras: THREE.PerspectiveCamera[] = [];
+  private readonly creatures = new CreatureRenderer();
+  private readonly gems: THREE.InstancedMesh;
+  private readonly shadows: THREE.InstancedMesh;
+  private readonly world = createWorld();
+  private readonly dummy = new THREE.Object3D();
+  private readonly color = new THREE.Color();
+  private cats: CatModel[] = [];
+  private readonly shake: number[] = [0, 0];
+  private time = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.gl.info.autoReset = false;
+    this.scene.background = new THREE.Color(SKY_COLOR);
+    this.scene.fog = new THREE.Fog(SKY_COLOR, 38, 105);
+    this.scene.add(new THREE.HemisphereLight(0xe8f6ff, 0x7f9a4a, 2.1));
+    const sun = new THREE.DirectionalLight(0xfff0c9, 2.3);
+    sun.position.set(30, 50, 18);
+    this.scene.add(sun, buildForest(this.world), this.creatures.group, this.effects.group);
+
+    const gem = new Sculpture()
+      .cone(0.2, 0.3, 4, 0xffffff, { at: [0, 0.15, 0] })
+      .cone(0.2, 0.3, 4, 0xc8d8ff, { at: [0, -0.15, 0], rotate: [Math.PI, 0, 0] })
+      .build();
+    this.gems = new THREE.InstancedMesh(gem, new THREE.MeshBasicMaterial({ vertexColors: true }), GEMS);
+    this.gems.setColorAt(0, this.color);
+    const disc = new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2);
+    this.shadows = new THREE.InstancedMesh(
+      disc,
+      new THREE.MeshBasicMaterial({ color: 0x1c3a14, transparent: true, opacity: 0.38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+      SHADOWS,
+    );
+    for (const mesh of [this.gems, this.shadows]) {
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      this.scene.add(mesh);
+    }
+  }
+
+  /** Creates the cats for a new Run and releases the previous ones. */
+  setCharacters(characters: CharacterId[]): void {
+    for (const cat of this.cats) cat.dispose();
+    this.cats = characters.map((id) => new CatModel(id));
+    for (const cat of this.cats) this.scene.add(cat.root);
+    this.effects.clear();
+    this.shake.fill(0);
+  }
+
+  addShake(player: number, amount: number): void {
+    this.shake[player] = Math.min(0.5, this.shake[player] + amount);
+  }
+
+  /** Live GPU resource counts, used to prove restarts do not leak. */
+  resources(): { geometries: number; textures: number; drawCalls: number; triangles: number } {
+    const { memory, render } = this.gl.info;
+    return { geometries: memory.geometries, textures: memory.textures, drawCalls: render.calls, triangles: render.triangles };
+  }
+
+  renderRun(run: Run, views: ViewAngles[], alpha: number, dt: number): void {
+    this.time += dt;
+    this.creatures.update(run.enemies, alpha);
+    this.drawGems(run.gems);
+    let shadow = 0;
+    const lerp = (a: number, b: number) => a + (b - a) * alpha;
+    run.players.forEach((p, i) => {
+      const cat = this.cats[i];
+      cat.root.position.set(lerp(p.prevX, p.x), lerp(p.prevY, p.y), lerp(p.prevZ, p.z));
+      const turn = Math.atan2(Math.sin(p.facing - cat.root.rotation.y), Math.cos(p.facing - cat.root.rotation.y));
+      cat.root.rotation.y += turn * Math.min(1, dt * 14);
+      cat.animate(p, dt, this.time);
+      this.putShadow(shadow++, cat.root.position.x, cat.root.position.z, 0.75);
+    });
+    for (const e of run.enemies) if (shadow < SHADOWS) this.putShadow(shadow++, e.x, e.z, e.radius * 1.15 * e.scale);
+    this.shadows.count = shadow;
+    this.shadows.instanceMatrix.needsUpdate = true;
+    this.effects.update(dt);
+    this.draw(run.players.map((_, i) => this.follow(i, views[i], dt)));
+  }
+
+  /** Slow orbit around the chosen cat, used behind the menus. */
+  renderShowcase(dt: number): void {
+    this.time += dt;
+    this.creatures.update([], 1);
+    this.drawGems([]);
+    const y = this.world.height(0, 0);
+    this.cats.forEach((cat, i) => {
+      const x = (i - (this.cats.length - 1) / 2) * 2.4;
+      cat.root.position.set(x, y, 0);
+      cat.root.rotation.y = 0.25;
+      cat.animate({ moving: false, grounded: true, dodgeTime: 0, downed: false, invulnerable: 0, vy: 0 }, dt, this.time);
+      this.putShadow(i, x, 0, 0.75);
+    });
+    this.shadows.count = this.cats.length;
+    this.shadows.instanceMatrix.needsUpdate = true;
+    this.effects.update(dt);
+    const camera = this.camera(0);
+    const a = Math.sin(this.time * 0.18) * 0.45;
+    camera.position.set(Math.sin(a) * 6.4 + 1.6, y + 2.1, Math.cos(a) * 6.4);
+    camera.lookAt(1.9, y + 1.35, 0);
+    this.draw([camera]);
+  }
+
+  private camera(index: number): THREE.PerspectiveCamera {
+    return (this.cameras[index] ??= new THREE.PerspectiveCamera(62, 1, 0.3, 230));
+  }
+
+  private follow(index: number, view: ViewAngles, dt: number): THREE.PerspectiveCamera {
+    const camera = this.camera(index);
+    const { x, y, z } = this.cats[index].root.position;
+    const flat = Math.cos(view.pitch) * CAMERA_DISTANCE;
+    camera.position.set(x - Math.sin(view.yaw) * flat, y + 1.5 + Math.sin(view.pitch) * CAMERA_DISTANCE, z - Math.cos(view.yaw) * flat);
+    camera.position.y = Math.max(camera.position.y, this.world.height(camera.position.x, camera.position.z) + 0.7);
+    const shake = this.effects.reduced ? 0 : this.shake[index];
+    this.shake[index] = Math.max(0, this.shake[index] - dt * 1.4);
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake;
+    camera.lookAt(x, y + 1.5, z);
+    return camera;
+  }
+
+  private putShadow(index: number, x: number, z: number, radius: number): void {
+    this.dummy.position.set(x, this.world.height(x, z) + 0.06, z);
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.set(radius, 1, radius);
+    this.dummy.updateMatrix();
+    this.shadows.setMatrixAt(index, this.dummy.matrix);
+  }
+
+  private drawGems(gems: readonly Gem[]): void {
+    const count = Math.min(GEMS, gems.length);
+    for (let i = 0; i < count; i++) {
+      const g = gems[i];
+      const size = g.value >= 20 ? 1.9 : g.value >= 5 ? 1.4 : 1;
+      this.dummy.position.set(g.x, g.y + Math.sin(this.time * 4 + i) * 0.1, g.z);
+      this.dummy.rotation.set(0, this.time * 3 + i, 0);
+      this.dummy.scale.setScalar(size);
+      this.dummy.updateMatrix();
+      this.gems.setMatrixAt(i, this.dummy.matrix);
+      this.gems.setColorAt(i, this.color.set(g.value >= 20 ? 0xff5ad0 : g.value >= 5 ? 0x6dff7c : 0x4fd8ff));
+    }
+    this.gems.count = count;
+    this.gems.instanceMatrix.needsUpdate = true;
+    this.gems.instanceColor!.needsUpdate = true;
+  }
+
+  /** Renders each camera into its own column of the single canvas. */
+  private draw(cameras: THREE.PerspectiveCamera[]): void {
+    const canvas = this.gl.domElement;
+    const height = Math.min(this.verticalResolution, canvas.clientHeight || 1);
+    const width = Math.max(1, Math.round((canvas.clientWidth / Math.max(1, canvas.clientHeight)) * height));
+    if (canvas.width !== width || canvas.height !== height) this.gl.setSize(width, height, false);
+    const column = Math.floor(width / cameras.length);
+    snapResolution.value.set(column / 2.2, height / 2.2);
+    this.gl.info.reset();
+    this.gl.setScissorTest(cameras.length > 1);
+    cameras.forEach((camera, i) => {
+      camera.aspect = column / height;
+      camera.updateProjectionMatrix();
+      this.gl.setViewport(i * column, 0, column, height);
+      this.gl.setScissor(i * column, 0, column, height);
+      this.gl.render(this.scene, camera);
+    });
+  }
+}

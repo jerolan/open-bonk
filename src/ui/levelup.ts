@@ -1,5 +1,6 @@
 import { KEYBOARD } from '../input/devices.ts';
 import type { Controls } from '../input/controls.ts';
+import { PressGuard } from '../input/press-guard.ts';
 import type { PlayerSlots } from '../input/slots.ts';
 import { EVOLUTIONS, INSTANTS, UPGRADES, WEAPONS } from '../sim/content.ts';
 import type { Run } from '../sim/run.ts';
@@ -31,7 +32,7 @@ export class LevelUpLayer {
   private run?: Run;
   private slots?: PlayerSlots;
   private cursors: number[] = [];
-  private acceptsFrom = 0;
+  private guards: PressGuard[] = [];
 
   constructor(
     private readonly root: HTMLElement,
@@ -39,9 +40,9 @@ export class LevelUpLayer {
   ) {
     root.addEventListener('click', (e) => {
       const card = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]');
-      if (!card || performance.now() < this.acceptsFrom) return;
+      if (!card) return;
       const [player, index] = card.dataset.pick!.split(':').map(Number);
-      if (this.mouseMayChooseFor(player)) this.onChoose(player, index);
+      if (this.guards[player].allows(e) && this.mouseMayChooseFor(player)) this.onChoose(player, index);
     });
   }
 
@@ -49,7 +50,8 @@ export class LevelUpLayer {
     this.run = run;
     this.slots = slots;
     this.cursors = run.players.map(() => 0);
-    this.acceptsFrom = performance.now() + GUARD_MS;
+    this.guards = run.players.map(() => new PressGuard());
+    for (const guard of this.guards) guard.start(GUARD_MS);
     this.refresh();
   }
 
@@ -75,7 +77,9 @@ export class LevelUpLayer {
     this.highlight();
   }
 
+  /** Call once per frame and player while the choice is open. */
   navigate(player: number, c: Controls): void {
+    const accepts = this.guards[player]?.frame();
     const offer = this.run?.offers[player];
     if (!offer || offer.picked >= 0) return;
     const move = c.navY || c.navX;
@@ -84,7 +88,7 @@ export class LevelUpLayer {
       this.cursors[player] = (this.cursors[player] + move + count) % count;
       this.highlight();
     }
-    if (c.confirm && performance.now() >= this.acceptsFrom) this.onChoose(player, this.cursors[player]);
+    if (c.confirm && accepts) this.onChoose(player, this.cursors[player]);
   }
 
   private highlight(): void {

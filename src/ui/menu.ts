@@ -1,4 +1,5 @@
 import type { Controls } from '../input/controls.ts';
+import { PressGuard } from '../input/press-guard.ts';
 
 /**
  * Overlay menus. Buttons carry `data-action`; keyboard, mouse and gamepads all
@@ -6,7 +7,7 @@ import type { Controls } from '../input/controls.ts';
  */
 export class MenuLayer {
   private onAction: (action: string) => void = () => {};
-  private acceptsFrom = 0;
+  private readonly guard = new PressGuard();
 
   constructor(private readonly root: HTMLElement) {
     root.addEventListener('click', (e) => {
@@ -30,7 +31,7 @@ export class MenuLayer {
     const { focus, guardMs = 0 } = options;
     this.root.innerHTML = html;
     this.onAction = onAction;
-    this.acceptsFrom = performance.now() + guardMs;
+    this.guard.start(guardMs);
     const target = focus ? this.root.querySelector<HTMLElement>(`[data-action="${focus}"]`) : null;
     (target ?? this.root.querySelector<HTMLElement>('[data-action]'))?.focus({ focusVisible: true } as FocusOptions);
   }
@@ -42,9 +43,10 @@ export class MenuLayer {
 
   navigate(c: Controls): void {
     if (!this.open) return;
+    const accepts = this.guard.frame();
     if (c.navX || c.navY) this.move(c.navX, c.navY);
     // A guarded menu ignores buttons mashed during the action that led to it.
-    if (c.confirm && performance.now() >= this.acceptsFrom) {
+    if (c.confirm && accepts) {
       const active = document.activeElement as HTMLElement | null;
       if (active && this.root.contains(active) && active.dataset.action) this.onAction(active.dataset.action);
     }

@@ -10,7 +10,8 @@ test('solo: a Level-up pauses the Run and the chosen card joins the Build', asyn
   const errors = watchErrors(page);
   await page.goto('?seed=3&speed=4');
   // A jump and a click mashed at the moment it opens must not choose anything.
-  // They happen inside the page, because a slow machine could deliver them late.
+  // They happen inside the page, followed by a hitch longer than the guard:
+  // the game only sees them late, and must still know they are old.
   await page.evaluate(() => {
     const { openBonk } = window as unknown as { openBonk: Diagnostics };
     const mash = () => {
@@ -18,6 +19,7 @@ test('solo: a Level-up pauses the Run and the chosen card joins the Build', asyn
       for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true }));
       document.querySelector<HTMLElement>('[data-pick="0:0"]')!.click();
       document.body.dataset.mashed = 'yes';
+      for (const end = performance.now() + 700; performance.now() < end; );
     };
     mash();
   });

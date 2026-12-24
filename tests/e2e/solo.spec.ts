@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { snapshot, startSolo, until, untilResult, watchErrors } from './helpers.ts';
+import { restart, snapshot, startSolo, until, untilResult, watchErrors } from './helpers.ts';
 
 test('a fresh visitor starts a Run, controls Taiga, bonks a rat and earns Experience', async ({ page }) => {
   const errors = watchErrors(page);
@@ -45,8 +45,7 @@ test('defeat and restart reset the Run without reloading or leaking resources', 
     await page.keyboard.press('Space');
     await page.waitForTimeout(700);
     expect((await snapshot(page)).screen).toBe('result');
-    await page.keyboard.press('Enter');
-    const fresh = await until(page, (s) => s.runsStarted === attempt + 1);
+    const fresh = await restart(page, () => page.keyboard.press('Enter'), attempt + 1);
     expect(fresh.run!.time).toBeLessThan(ended.run!.time);
     expect(fresh.run!.players[0].hp).toBeGreaterThan(0);
   }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { snapshot, until, untilResult, watchErrors } from './helpers.ts';
+import { restart, snapshot, until, untilResult, watchErrors } from './helpers.ts';
 import { connect, disconnect, hold, installPads, tap } from './pads.ts';
 
 const A = 0;
@@ -70,7 +70,5 @@ test('a co-op Run with keyboard and controller ends when both are Downed and res
   await page.getByRole('button', { name: 'Start Run' }).click();
   const ended = await untilResult(page, (player) => (player === 0 ? page.keyboard.press('Enter') : tap(page, 0, A)));
   expect(ended.run!.players.map((p) => p.downed)).toEqual([true, true]);
-  await page.waitForTimeout(700);
-  await tap(page, 0, A);
-  expect((await until(page, (s) => s.runsStarted === 2)).run!.players).toHaveLength(2);
+  expect((await restart(page, () => tap(page, 0, A), 2)).run!.players).toHaveLength(2);
 });

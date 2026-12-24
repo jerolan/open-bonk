@@ -197,7 +197,7 @@ function showCharacters(focus = `pick:${save.data.loadouts[0].cat}`): void {
       }
       save.update(({ loadouts }) => (loadouts[0].cat = value as CharacterId));
       slots = new PlayerSlots(1);
-      slots.claim(touching ? TOUCH : KEYBOARD);
+      claimAlone();
       startRun();
     },
     { focus },
@@ -208,6 +208,11 @@ function showCharacters(focus = `pick:${save.data.loadouts[0].cat}`): void {
 let touching = false;
 window.addEventListener('pointerdown', (e) => (touching = e.pointerType !== 'mouse'), { capture: true });
 window.addEventListener('keydown', () => (touching = false), { capture: true });
+
+/** Gives a solo Run without a device to whatever was just used. */
+function claimAlone(): void {
+  if (slots.owners.length === 1) slots.claim(touching ? TOUCH : KEYBOARD);
+}
 
 let posing: CharacterId = 'taiga';
 function poseCat(cat: CharacterId): void {
@@ -320,6 +325,7 @@ function pause(focus?: string): void {
   menu.show(
     pauseScreen(slots, run),
     (action) => {
+      if (action === 'resume' || action === 'restart') claimAlone();
       if (action === 'resume') resume();
       if (action === 'restart') startRun();
       if (action === 'quit') showTitle();
@@ -533,6 +539,8 @@ document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && screen === 'playing') pause();
 });
 window.addEventListener('blur', () => pause());
+// Phones switch apps and lock without always telling the window.
+document.addEventListener('visibilitychange', () => document.hidden && pause());
 // Closing the page in the middle of a Run does not cost its Sardines.
 window.addEventListener('pagehide', payRun);
 window.addEventListener('gamepaddisconnected', (e) => devices.disconnected(e.gamepad.index));

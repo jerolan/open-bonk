@@ -7,6 +7,7 @@ import type { Run } from '../sim/run.ts';
 import type { Player } from '../sim/types.ts';
 import { partnerOf, type Choice } from '../sim/upgrades.ts';
 import { icon } from './icons.ts';
+import { onPress } from './presses.ts';
 
 /** Buttons mashed during combat must not choose an Upgrade by accident. */
 const GUARD_MS = 450;
@@ -38,11 +39,9 @@ export class LevelUpLayer {
     private readonly root: HTMLElement,
     private readonly onChoose: (player: number, index: number) => void,
   ) {
-    root.addEventListener('click', (e) => {
-      const card = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]');
-      if (!card) return;
+    onPress(root, '[data-pick]', (card, began) => {
       const [player, index] = card.dataset.pick!.split(':').map(Number);
-      if (this.guards[player].allows(e) && this.mouseMayChooseFor(player)) this.onChoose(player, index);
+      if (this.guards[player].allows(began) && this.pointerMayChooseFor(player)) this.onChoose(player, index);
     });
   }
 
@@ -103,8 +102,8 @@ export class LevelUpLayer {
     });
   }
 
-  /** The mouse belongs to the keyboard player, or stands in for a lost controller. */
-  private mouseMayChooseFor(player: number): boolean {
+  /** In co-op, mouse and touch belong to the keyboard player, or stand in for a lost controller. */
+  private pointerMayChooseFor(player: number): boolean {
     const owners = this.slots!.owners;
     return owners.length === 1 || owners[player] === KEYBOARD || owners[player] === null;
   }

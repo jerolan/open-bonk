@@ -26,8 +26,8 @@ export class PressGuard {
     return accepts;
   }
 
-  /** Browser events carry the moment they happened. */
-  allows(event: Pick<Event, 'timeStamp'>): boolean {
-    return event.timeStamp >= this.opensAt;
+  /** For presses that know when they began, in the time of browser events. */
+  allows(began: number): boolean {
+    return began >= this.opensAt;
   }
 }

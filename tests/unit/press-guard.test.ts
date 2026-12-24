@@ -7,12 +7,12 @@ it('counts from when the screen was first seen, however long drawing it took', (
   guard.start(450);
   // Drawing the screen takes longer than the guard itself.
   now = 1900;
-  expect(guard.allows({ timeStamp: 1890 })).toBe(false);
+  expect(guard.allows(1890)).toBe(false);
   expect(guard.frame()).toBe(false);
   now = 2000;
-  expect(guard.allows({ timeStamp: 2000 })).toBe(false);
+  expect(guard.allows(2000)).toBe(false);
   expect(guard.frame()).toBe(false);
-  expect(guard.allows({ timeStamp: 2351 })).toBe(true);
+  expect(guard.allows(2351)).toBe(true);
 });
 
 it('ignores a press from before the guard ended, even if a slow frame delivers it late', () => {

@@ -1,8 +1,9 @@
 import type { Controls } from '../input/controls.ts';
 import { PressGuard } from '../input/press-guard.ts';
+import { onPress } from './presses.ts';
 
 /**
- * Overlay menus. Buttons carry `data-action`; keyboard, mouse and gamepads all
+ * Overlay menus. Buttons carry `data-action`; keyboard, mouse, touch and gamepads all
  * end up in the same `onAction` callback.
  */
 export class MenuLayer {
@@ -10,9 +11,8 @@ export class MenuLayer {
   private readonly guard = new PressGuard();
 
   constructor(private readonly root: HTMLElement) {
-    root.addEventListener('click', (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-      if (button && this.guard.allows(e)) this.onAction(button.dataset.action!);
+    onPress(root, '[data-action]', (button, began) => {
+      if (this.guard.allows(began)) this.onAction(button.dataset.action!);
     });
     // Enter and Space reach us through the input layer, never as native clicks too.
     root.addEventListener('keydown', (e) => {

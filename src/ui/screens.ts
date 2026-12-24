@@ -90,7 +90,9 @@ export const lobbyScreen = (slots: PlayerSlots, { loadouts, unlocks, modifiers }
 export function pauseScreen(slots: PlayerSlots, run: Run): string {
   const missing = slots.owners.indexOf(null) + 1;
   const notice = missing
-    ? `<p class="notice" role="alert"><b>Player ${missing} lost their controller.</b> Reconnect it and press <kbd>A</kbd>, or press <kbd>Enter</kbd> to use the keyboard.</p>`
+    ? `<p class="notice" role="alert"><b>Player ${missing} lost their controller.</b> ${
+        slots.owners.length > 1 ? 'Reconnect it and press <kbd>A</kbd>, or press <kbd>Enter</kbd> to use the keyboard.' : 'Reconnect it, or go on with what you have at hand.'
+      }</p>`
     : '';
   return `<div class="scrim"></div><div class="center panel" role="dialog" aria-label="Paused"><h1>Paused</h1>${notice}${activeChallenges(run.modifiers)}
     <div class="stack">

@@ -8,7 +8,7 @@ const YAW = 0.0075;
 const PITCH = 0.0055;
 
 /** What a finger does is decided where it lands, and stays so until it lifts. */
-export type TouchPart = 'move' | 'look' | 'jump' | 'dodge';
+export type TouchPart = 'move' | 'look' | 'jump' | 'dodge' | 'pause';
 
 interface Contact {
   part: TouchPart;
@@ -88,6 +88,7 @@ export class TouchDevice {
     c.lookPitch = 0 - this.lookY * PITCH;
     c.jump = this.pressed.has('jump');
     c.dodge = this.pressed.has('dodge');
+    c.menu = this.pressed.has('pause');
     this.pressed.clear();
     this.lookX = this.lookY = 0;
     return c;

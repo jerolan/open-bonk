@@ -53,6 +53,10 @@ export interface Player {
   hp: number;
   invulnerable: number;
   downed: boolean;
+  /** 0..1 while a partner stands close to a Downed player. */
+  revival: number;
+  /** Times Downed in this Run. Each one makes the next revival slower. */
+  downs: number;
   stats: Stats;
   weapons: WeaponState[];
   kills: number;
@@ -102,4 +106,5 @@ export type RunEvent =
   | { type: 'hurt'; player: number; amount: number }
   | { type: 'jump'; player: number }
   | { type: 'dodge'; player: number }
-  | { type: 'downed'; player: number };
+  | { type: 'downed'; player: number }
+  | { type: 'revived'; player: number };

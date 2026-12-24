@@ -28,6 +28,10 @@ const PLAYER_RADIUS = 0.5;
 const DODGE_TIME = 0.26;
 const DODGE_SPEED = 19;
 const DODGE_COOLDOWN = 1.3;
+/** How close a partner must stay to revive a Downed player. */
+export const REVIVE_RANGE = 3;
+/** Seconds for the first revival; the second takes twice as long, and so on. */
+const REVIVE_TIME = 2.5;
 const MAX_ENEMIES = 420;
 const MAX_GEMS = 350;
 
@@ -68,6 +72,7 @@ export class Run {
     this.spawnWave();
     this.grid.rebuild(this.enemies);
     for (const p of this.players) this.movePlayer(p, inputs[p.id] ?? IDLE);
+    this.reviveDowned();
     this.moveEnemies();
     for (const p of this.players) if (!p.downed) this.useWeapons(p);
     this.moveGems();
@@ -106,7 +111,7 @@ export class Run {
 
   private createPlayer(id: number, character: CharacterId, count: number): Player {
     const def = CHARACTERS[character];
-    const x = count > 1 ? (id - (count - 1) / 2) * 3 : 0;
+    const x = count > 1 ? (id - (count - 1) / 2) * 5 : 0;
     const y = this.world.height(x, 0);
     return {
       id,
@@ -130,6 +135,8 @@ export class Run {
       hp: def.stats.maxHp,
       invulnerable: 0,
       downed: false,
+      revival: 0,
+      downs: 0,
       stats: { ...def.stats },
       weapons: [{ id: def.startingItem, level: 1, cooldown: 0.6 }],
       kills: 0,
@@ -222,6 +229,27 @@ export class Run {
       p.z = o.z + (dz / dist) * reach;
     }
     return Math.max(floor, this.world.height(p.x, p.z));
+  }
+
+  private reviveDowned(): void {
+    for (const p of this.players) {
+      if (!p.downed) continue;
+      const helped = this.players.some((o) => !o.downed && Math.hypot(o.x - p.x, o.z - p.z) <= REVIVE_RANGE);
+      const change = STEP / (REVIVE_TIME * p.downs);
+      p.revival = Math.min(1, Math.max(0, p.revival + (helped ? change : -change / 2)));
+      if (p.revival < 1) continue;
+      p.downed = false;
+      p.revival = 0;
+      p.hp = p.stats.maxHp * 0.5;
+      p.invulnerable = 2;
+      this.events.push({ type: 'revived', player: p.id });
+      // Clears breathing room so the revived player is not caught at once.
+      this.grid.near(p.x, p.z, 7, (e) => {
+        const d = Math.hypot(e.x - p.x, e.z - p.z) || 1;
+        e.kx += ((e.x - p.x) / d) * 22;
+        e.kz += ((e.z - p.z) / d) * 22;
+      });
+    }
   }
 
   private nearestPlayer(x: number, z: number): Player | undefined {
@@ -364,6 +392,7 @@ export class Run {
     this.events.push({ type: 'hurt', player: p.id, amount });
     if (p.hp === 0) {
       p.downed = true;
+      p.downs++;
       this.events.push({ type: 'downed', player: p.id });
     }
   }
@@ -420,11 +449,11 @@ export class Run {
 
   private spawnWave(): void {
     const minutes = this.time / 60;
-    this.spawnBudget += (0.4 + minutes * 0.8) * STEP;
+    this.spawnBudget += (0.4 + minutes * 0.8) * (this.players.length > 1 ? 1.6 : 1) * STEP;
     while (this.spawnBudget >= 1) {
       this.spawnBudget -= 1;
       if (this.enemies.length >= MAX_ENEMIES) continue;
-      const around = this.spawnRng.pick(this.players);
+      const around = this.spawnRng.pick(this.players.filter((p) => !p.downed));
       const angle = this.spawnRng.range(0, Math.PI * 2);
       const distance = this.spawnRng.range(17, 24);
       let x = around.x + Math.sin(angle) * distance;

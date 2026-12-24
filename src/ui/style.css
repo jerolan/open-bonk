@@ -26,6 +26,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn:focus-visible, .btn.focused { outline: 4px solid var(--gold); outline-offset: 2px; background: #5a5288; }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
 .btn.primary { background: var(--hot); color: #fff; font-size: 22px; }
+button:disabled { opacity: 0.55; cursor: default; }
 .stack { display: grid; gap: 12px; }
 
 .title { position: absolute; left: clamp(20px, 6vw, 90px); top: 50%; transform: translateY(-50%); width: min(430px, 88vw); }
@@ -42,7 +43,24 @@ kbd { font: inherit; font-weight: 700; background: var(--paper); color: var(--in
 .tally { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; margin-bottom: 20px; font-size: 16px; }
 .tally dd { color: var(--gold); text-align: right; }
 
+.wide { width: min(640px, 94vw); }
+.seats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0 22px; }
+.seat { border: 3px solid var(--seat); background: #2b2742; padding: 16px; min-height: 124px; display: grid; gap: 8px; align-content: start; }
+.seat b { color: var(--seat); font-size: 20px; }
+.seat small { font-weight: 400; font-size: 13px; }
+.p1 { --seat: var(--gold); }
+.p2 { --seat: var(--sky); }
+.center .notice { border-left: 6px solid var(--hot); padding-left: 12px; }
+
 /* HUD */
+.partner { position: absolute; right: 18px; bottom: 18px; font-size: 16px; display: flex; gap: 8px; align-items: center; }
+.partner i { font-style: normal; display: inline-block; }
+.p1 .partner { color: var(--sky); }
+.p2 .partner { color: var(--gold); }
+.view .partner.urgent { color: #ff9d8f; font-size: 20px; }
+.downed { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); width: min(300px, 86%); text-align: center; font-size: 34px; }
+.downed small { display: block; font-size: 14px; margin: 6px 0 10px; }
+.downed .bar i { background: var(--leaf); }
 .clock { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); font-size: 30px; text-align: center; font-variant-numeric: tabular-nums; }
 .clock small { display: block; font-size: 14px; }
 .view { position: absolute; top: 0; bottom: 0; }

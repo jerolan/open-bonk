@@ -1,15 +1,18 @@
 import './ui/style.css';
 import { FrameStats } from './frame-stats.ts';
 import type { Controls } from './input/controls.ts';
+import { Devices, KEYBOARD, merge, type Sampled } from './input/devices.ts';
 import { KeyboardMouse } from './input/keyboard.ts';
-import { GameRenderer, type ViewAngles } from './render/renderer.ts';
+import { PlayerSlots } from './input/slots.ts';
+import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { ENEMIES } from './sim/content.ts';
 import { Run } from './sim/run.ts';
 import { STEP, type PlayerInput } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
-import { clock, MenuLayer } from './ui/menu.ts';
+import { MenuLayer } from './ui/menu.ts';
+import { lobbyScreen, pauseScreen, resultScreen, titleScreen } from './ui/screens.ts';
 
-type Screen = 'title' | 'playing' | 'paused' | 'result';
+type Screen = 'title' | 'lobby' | 'playing' | 'paused' | 'result';
 
 const params = new URLSearchParams(location.search);
 /** Reproducible layouts for testing: `?seed=7`. */
@@ -20,12 +23,14 @@ const speed = Math.min(20, Math.max(1, Number(params.get('speed')) || 1));
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new GameRenderer(canvas);
 const keyboard = new KeyboardMouse(canvas);
+const devices = new Devices(keyboard, () => navigator.getGamepads?.() ?? []);
 const menu = new MenuLayer(document.querySelector('#overlay')!);
 const hud = new Hud(document.querySelector('#hud')!);
 const frames = new FrameStats();
 
 let screen: Screen = 'title';
 let run: Run | undefined;
+let slots = new PlayerSlots(1);
 let views: ViewAngles[] = [];
 let latched: PlayerInput[] = [];
 let manualLook: number[] = [];
@@ -33,39 +38,58 @@ let cameraAssist = true;
 let accumulator = 0;
 let runsStarted = 0;
 
-function showTitle(): void {
+// --- Screens ----------------------------------------------------------------
+
+function showTitle(focus?: string): void {
   screen = 'title';
   run = undefined;
   hud.clear();
   keyboard.releasePointer();
   renderer.setCharacters(['taiga']);
   menu.show(
-    `<main class="title">
-      <h1 class="logo outlined"><span>open</span>BONK</h1>
-      <p class="lede outlined">The forest is full of gym rats. Taiga has had enough. Survive, collect Experience, bonk everything.</p>
-      <div class="stack">
-        <button class="btn primary" data-action="start">Play as Taiga</button>
-        ${assistButton()}
-      </div>
-      <p class="keys outlined"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> or <kbd>Q</kbd> <kbd>E</kbd> camera<br /><kbd>Space</kbd> jump · <kbd>Shift</kbd> dodge · <kbd>Esc</kbd> pause<br />Attacks are automatic.</p>
-    </main>`,
+    titleScreen(cameraAssist),
     (action) => {
-      if (action === 'start') startRun();
+      if (action === 'coop') return showLobby(new PlayerSlots(2));
       if (action === 'assist') {
         cameraAssist = !cameraAssist;
-        showTitle();
-        document.querySelector<HTMLElement>('[data-action="assist"]')?.focus();
+        return showTitle('assist');
       }
+      slots = new PlayerSlots(1);
+      slots.claim(KEYBOARD);
+      startRun();
     },
+    { focus },
   );
 }
 
-const assistButton = () =>
-  `<button class="btn" data-action="assist" aria-pressed="${cameraAssist}">Camera assist: ${cameraAssist ? 'On' : 'Off'}<small>The camera follows behind you as you move.</small></button>`;
+function showLobby(next: PlayerSlots): void {
+  screen = 'lobby';
+  slots = next;
+  menu.show(lobbyScreen(slots), (action) => (action === 'start' ? startRun() : showTitle()));
+}
+
+/** Every device joins, leaves and starts for itself; the mouse can press the buttons. */
+function updateLobby(sampled: Sampled): void {
+  for (const [device, c] of sampled) {
+    const slot = slots.slotOf(device);
+    if (c.back || c.menu) {
+      if (slot < 0) return showTitle();
+      slots.release(slot);
+      showLobby(slots);
+    } else if (c.confirm) {
+      if (slot >= 0 && slots.full) return startRun();
+      if (slots.claim(device) >= 0) showLobby(slots);
+    }
+  }
+  if (slots.dropMissing(sampled)) showLobby(slots);
+}
 
 function startRun(): void {
   runsStarted++;
-  run = new Run({ seed: fixedSeed ?? (Math.random() * 2 ** 31) | 0, players: [{ character: 'taiga' }] });
+  run = new Run({
+    seed: fixedSeed ?? (Math.random() * 2 ** 31) | 0,
+    players: slots.owners.map(() => ({ character: 'taiga' })),
+  });
   views = run.players.map(() => ({ yaw: Math.PI, pitch: 0.38 }));
   latched = run.players.map(() => ({ moveX: 0, moveZ: 0, jump: false, dodge: false }));
   manualLook = run.players.map(() => 0);
@@ -80,50 +104,55 @@ function resume(): void {
   screen = 'playing';
   menu.close();
   keyboard.release();
-  keyboard.capture();
+  captureMouse();
 }
 
-function pause(): void {
-  if (screen !== 'playing') return;
+function captureMouse(): void {
+  if (screen === 'playing' && slots.slotOf(KEYBOARD) >= 0) keyboard.capture();
+}
+
+function pause(focus?: string): void {
+  if (screen !== 'playing' && screen !== 'paused') return;
   screen = 'paused';
   keyboard.releasePointer();
   menu.show(
-    `<div class="scrim"></div><div class="center panel" role="dialog" aria-label="Paused"><h1>Paused</h1>
-      <div class="stack">
-        <button class="btn primary" data-action="resume">Resume</button>
-        ${assistButton()}
-        <button class="btn" data-action="restart">Restart Run</button>
-        <button class="btn" data-action="quit">Quit to title</button>
-      </div></div>`,
+    pauseScreen(slots, cameraAssist),
     (action) => {
       if (action === 'resume') resume();
       if (action === 'restart') startRun();
       if (action === 'quit') showTitle();
       if (action === 'assist') {
         cameraAssist = !cameraAssist;
-        screen = 'playing';
-        pause();
-        document.querySelector<HTMLElement>('[data-action="assist"]')?.focus();
+        pause('assist');
       }
     },
+    { focus },
   );
+}
+
+/** Lets a device without a player take over a slot whose controller was lost. */
+function claimLostSlots(sampled: Sampled): boolean {
+  if (slots.full) return false;
+  for (const [device, c] of sampled) if (c.confirm && slots.claim(device) >= 0) return true;
+  return false;
+}
+
+function updatePause(sampled: Sampled): void {
+  if (slots.dropMissing(sampled) || claimLostSlots(sampled)) return pause();
+  slots.followActiveDevice(sampled);
+  // The keyboard always works the menu, even when both players use controllers.
+  const controls = merge([slots.owned(sampled), sampled.get(KEYBOARD)!]);
+  if (controls.menu || controls.back) resume();
+  else menu.navigate(controls);
 }
 
 function showResult(finished: Run): void {
   screen = 'result';
   keyboard.releasePointer();
-  menu.show(
-    `<div class="scrim"></div><div class="center panel" role="dialog" aria-label="Defeat"><h1>Bonked!</h1>
-      <p>The rats are flexing over your nap spot.</p>
-      <dl class="tally"><dt>Survived</dt><dd>${clock(finished.time)}</dd><dt>Bonked</dt><dd>${finished.kills}</dd><dt>Experience</dt><dd>${finished.xp}</dd></dl>
-      <div class="stack">
-        <button class="btn primary" data-action="restart">Try again</button>
-        <button class="btn" data-action="quit">Back to title</button>
-      </div></div>`,
-    (action) => (action === 'restart' ? startRun() : showTitle()),
-    { guardMs: 600 },
-  );
+  menu.show(resultScreen(finished), (action) => (action === 'restart' ? startRun() : showTitle()), { guardMs: 600 });
 }
+
+// --- Play -------------------------------------------------------------------
 
 /** Turns stick-space controls into world-space intent and moves the camera. */
 function steer(index: number, c: Controls, dt: number): void {
@@ -170,6 +199,11 @@ function present(active: Run): void {
         renderer.effects.burst(p.x, p.y + 0.3, p.z, 8, 0xffffff, 3, 0.2);
         break;
       }
+      case 'revived': {
+        const p = active.players[e.player];
+        renderer.effects.burst(p.x, p.y + 0.6, p.z, 24, PLAYER_COLORS[e.player], 7, 0.24);
+        break;
+      }
       case 'jump':
       case 'downed':
         break;
@@ -178,12 +212,12 @@ function present(active: Run): void {
   active.events.length = 0;
 }
 
-function play(active: Run, controls: Controls, dt: number): void {
-  if (controls.menu) {
-    pause();
-    return;
-  }
-  steer(0, controls, dt);
+function play(active: Run, sampled: Sampled, dt: number): void {
+  if (slots.dropMissing(sampled)) return pause();
+  slots.followActiveDevice(sampled);
+  claimLostSlots(sampled);
+  if (slots.owned(sampled).menu || sampled.get(KEYBOARD)!.menu) return pause();
+  active.players.forEach((_, i) => steer(i, slots.controls(i, sampled), dt));
   accumulator = Math.min(accumulator + dt * speed, STEP * 6 * speed);
   while (accumulator >= STEP) {
     accumulator -= STEP;
@@ -199,13 +233,14 @@ document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && screen === 'playing') pause();
 });
 window.addEventListener('blur', () => pause());
-canvas.addEventListener('click', () => {
-  if (screen === 'playing') keyboard.capture();
-});
+window.addEventListener('gamepaddisconnected', (e) => devices.disconnected(e.gamepad.index));
+canvas.addEventListener('click', captureMouse);
 
 /** Text keeps its apparent size from a small window up to a large monitor. */
-const scaleUi = () =>
-  document.documentElement.style.setProperty('--ui-scale', String(Math.max(0.75, Math.min(2.2, innerHeight / 820, innerWidth / 900))));
+const scaleUi = () => {
+  const scale = Math.max(0.75, Math.min(2.2, innerHeight / 820, innerWidth / 900));
+  document.documentElement.style.setProperty('--ui-scale', String(scale));
+};
 window.addEventListener('resize', scaleUi);
 scaleUi();
 
@@ -216,12 +251,13 @@ function frame(now: number): void {
   last = now;
   const dt = Math.min(0.1, interval / 1000);
   const started = performance.now();
-  const controls = keyboard.sample(dt);
-  if (screen === 'playing' && run) play(run, controls, dt);
-  else if (screen === 'paused' && controls.menu) resume();
-  else menu.navigate(controls);
+  const sampled = devices.sample(dt);
+  if (screen === 'playing' && run) play(run, sampled, dt);
+  else if (screen === 'paused') updatePause(sampled);
+  else if (screen === 'lobby') updateLobby(sampled);
+  else menu.navigate(merge(sampled.values()));
   if (run) {
-    hud.update(run, dt);
+    hud.update(run, views, dt);
     renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' ? 0 : dt);
   } else {
     renderer.renderShowcase(dt);
@@ -234,6 +270,7 @@ const diagnostics = {
   snapshot: () => ({
     screen,
     runsStarted,
+    slots: [...slots.owners],
     resources: renderer.resources(),
     frames: frames.summary(),
     canvas: [canvas.width, canvas.height],
@@ -246,7 +283,7 @@ const diagnostics = {
       kills: run.kills,
       enemies: run.enemies.length,
       gems: run.gems.length,
-      players: run.players.map(({ x, y, z, hp, downed, grounded, dodgeTime, character }) => ({ x, y, z, hp, downed, grounded, dodgeTime, character })),
+      players: run.players.map(({ x, y, z, hp, downed, revival, grounded, dodgeTime, character }) => ({ x, y, z, hp, downed, revival, grounded, dodgeTime, character })),
     },
   }),
 };

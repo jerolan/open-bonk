@@ -92,7 +92,8 @@ export class CatModel {
   private stride = 0;
   private lean = 0;
 
-  constructor(readonly character: CharacterId) {
+  /** The accent marks whose cat this is in co-op, with a ring at its paws. */
+  constructor(readonly character: CharacterId, accent?: number) {
     const look = LOOKS[character];
     const torso = new Sculpture().ball(0.5, look.body, { scale: [0.86 * look.bodyScale[0], 0.8 * look.bodyScale[1], 1.28 * look.bodyScale[2]] }, 2);
     const head = sculptHead(look);
@@ -132,6 +133,11 @@ export class CatModel {
       parent = segment;
     }
     this.root.add(this.pose);
+    if (accent !== undefined) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: accent }));
+      ring.position.y = 0.09;
+      this.root.add(ring);
+    }
     this.root.scale.setScalar(look.size);
   }
 
@@ -159,14 +165,15 @@ export class CatModel {
     this.pose.position.y = p.downed ? 0.35 : 0;
     this.pose.scale.set(1, p.dodgeTime > 0 ? 0.75 : 1, p.dodgeTime > 0 ? 1.3 : 1);
     // One fading glow per bite: blinking would hide the cat and strobe under pressure.
-    this.fur.emissive.setRGB(p.dodgeTime > 0 || p.downed ? 0 : p.invulnerable * 1.3, 0, 0);
+    this.fur.emissive.setRGB(p.dodgeTime > 0 || p.downed ? 0 : Math.min(0.9, p.invulnerable * 1.3), 0, 0);
   }
 
   dispose(): void {
     this.root.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      o.material.dispose();
     });
-    this.fur.dispose();
     this.root.removeFromParent();
   }
 }

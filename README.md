@@ -17,15 +17,18 @@ npm run preview   # http://localhost:4173/open-bonk/
 
 ## Controls
 
-| Action | Keyboard and mouse |
-| --- | --- |
-| Move | WASD or arrow keys |
-| Camera | Mouse, or Q / E |
-| Jump | Space |
-| Dodge | Shift or right click |
-| Pause | Esc or P |
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Move | WASD or arrow keys | Left stick |
+| Camera | Mouse, or Q / E | Right stick |
+| Jump | Space | A |
+| Dodge | Shift or right click | B, X, RB or RT |
+| Pause | Esc or P | Menu |
 
 Attacks are automatic.
+
+In Local Co-op, each player joins with their own device: two controllers, or one controller and the keyboard.
+Stand close to a Downed partner to revive them. Every further revival of the same player takes longer.
 
 ## Verify
 

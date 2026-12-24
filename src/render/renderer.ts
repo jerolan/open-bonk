@@ -11,6 +11,8 @@ import { Sculpture, snapResolution } from './retro.ts';
 const CAMERA_DISTANCE = 9;
 const GEMS = 400;
 const SHADOWS = 600;
+/** One color per player; the HUD uses the same ones. */
+export const PLAYER_COLORS = [0xffcf3f, 0x59d7ff];
 
 export interface ViewAngles {
   yaw: number;
@@ -67,7 +69,7 @@ export class GameRenderer {
   /** Creates the cats for a new Run and releases the previous ones. */
   setCharacters(characters: CharacterId[]): void {
     for (const cat of this.cats) cat.dispose();
-    this.cats = characters.map((id) => new CatModel(id));
+    this.cats = characters.map((id, i) => new CatModel(id, characters.length > 1 ? PLAYER_COLORS[i] : undefined));
     for (const cat of this.cats) this.scene.add(cat.root);
     this.effects.clear();
     this.shake.fill(0);
@@ -182,6 +184,8 @@ export class GameRenderer {
     this.gl.setScissorTest(cameras.length > 1);
     cameras.forEach((camera, i) => {
       camera.aspect = column / height;
+      // Half-width views would hide too much of the sides.
+      camera.fov = cameras.length > 1 ? 70 : 62;
       camera.updateProjectionMatrix();
       this.gl.setViewport(i * column, 0, column, height);
       this.gl.setScissor(i * column, 0, column, height);

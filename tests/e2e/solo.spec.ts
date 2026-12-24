@@ -4,8 +4,8 @@ import { snapshot, until, watchErrors } from './helpers.ts';
 test('a fresh visitor starts a Run, controls Taiga, bonks a rat and earns Experience', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('?seed=3');
-  await expect(page.getByRole('button', { name: 'Play as Taiga' })).toBeFocused();
-  await page.getByRole('button', { name: 'Play as Taiga' }).click();
+  await expect(page.getByRole('button', { name: 'Solo Run' })).toBeFocused();
+  await page.getByRole('button', { name: 'Solo Run' }).click();
 
   const start = (await until(page, (s) => s.screen === 'playing')).run!.players[0];
   await page.keyboard.down('KeyW');
@@ -55,7 +55,7 @@ test('pause freezes the Run and camera assist can be turned off', async ({ page 
   await page.goto('?seed=3');
   await page.getByRole('button', { name: /Camera assist: On/ }).click();
   await expect(page.getByRole('button', { name: /Camera assist: Off/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Play as Taiga' }).click();
+  await page.getByRole('button', { name: 'Solo Run' }).click();
   await until(page, (s) => s.run!.time > 0.2);
   await page.keyboard.press('KeyP');
   const paused = await until(page, (s) => s.screen === 'paused');

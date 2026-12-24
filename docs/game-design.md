@@ -48,3 +48,10 @@ Dec 24, 2026: native touch in the mobile browser is the next priority after the 
 - On portrait rotation, loss of visibility/focus or interrupted gestures, pause the Run when appropriate and clear input. Returning to landscape/foreground requires explicit Resume; no elapsed time or queued action leaks into play.
 - Prefer the last intentional input device; physical gamepad use hides touch controls, and touch can reclaim solo control without restarting. No touch-driven co-op in this increment.
 - Keep the HUD readable and action controls inside the screen safe areas. Preserve visible HP, Experience and Run time.
+
+### Touch settings and acceptance (agreed Dec 24)
+
+- Automatic graphics quality by default, with manual High/Low options. Adapt render resolution and visual effects before sacrificing gameplay fidelity; the simulation, enemy density, difficulty and progression are identical across quality modes.
+- Reuse existing camera sensitivity and inversion preferences. Fixed ergonomic default layout with floating joystick; no custom control-layout editor in this increment.
+- Require landscape by displaying a rotate-device gate and preventing gameplay in portrait. Do not depend on browser orientation-lock or fullscreen permissions. [Screen Orientation standard](https://www.w3.org/TR/screen-orientation/) and [Pointer Events standard](https://www.w3.org/TR/pointerevents3/) describe browser constraints.
+- Automated regression coverage must include simultaneous movement/look/action touches, canceled contacts, transitions and existing keyboard/gamepad play. Real Safari on the reference iPhone 16 Pro must demonstrate a playable Run, including upgrades, dodge, pause/resume and a crowded late-run scene with measured frame performance. Emulation is supplementary, not physical-device proof.

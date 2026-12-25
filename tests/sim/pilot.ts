@@ -10,13 +10,13 @@ const priority = [
 ];
 export type Action = PlayerInput[] | number[];
 
-function steerCat(run: Run, p: Player, tick: number, policy: Policy, reachable: Set<number>, seen: Set<number>): PlayerInput {
+function steerCat(run: Run, p: Player, tick: number, policy: Policy, seenChests: Set<number>, seenLegendary: Set<number>): PlayerInput {
   if (p.downed) return IDLE;
   const distance = (d: { x: number; z: number }) => Math.hypot(d.x - p.x, d.z - p.z);
   const nearby = run.discoveries.list.filter(d => !d.done && d.chest && distance(d) <= 38).sort((a, b) => distance(a) - distance(b));
   for (const d of nearby) {
-    reachable.add(d.id);
-    if (d.chest!.name === 'Legendary Chest') seen.add(d.id);
+    seenChests.add(d.id);
+    if (d.chest!.name === 'Legendary Chest') seenLegendary.add(d.id);
   }
   if (policy === 'idle') return IDLE;
 
@@ -57,8 +57,9 @@ export function play(seed: number, cats: CharacterId[], policy: Policy, limit = 
 export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: Action) => void) {
   const { seed } = run;
   const cats = run.players.map(p => p.character);
-  const reachable = new Set<number>();
-  const seen = new Set<number>();
+  const seenChests = new Set<number>();
+  const seenLegendary = new Set<number>();
+  const inRange = new Set<number>();
   const rewards: { source: string; luck: number; tier: string; time: number }[] = [];
   const minutes: { income: number; damage: number; hurt: number; awake: number; balance: number; bought: number }[] = [];
   let first: number | null = null;
@@ -71,7 +72,10 @@ export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: A
     if (run.phase === 'victory' && Number.isFinite(limit) && run.canContinue) run.continueEndless();
     while (run.phase === 'levelup') {
       const choices = run.offers.map(({ options }) => {
-        const ranks = options.map(o => priority.indexOf(o.id));
+        const ranks = options.map(o => {
+          const rank = priority.indexOf(o.id);
+          return rank < 0 ? priority.length : rank;
+        });
         return ranks.indexOf(Math.min(...ranks));
       });
       record?.(choices);
@@ -80,13 +84,21 @@ export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: A
     if (run.phase !== 'active') break;
     if (tick % 12 === 0) {
       // Reconsider every 200 ms; orbit the meadow and peel off for nearby targets.
-      inputs = run.players.map(p => steerCat(run, p, tick, policy, reachable, seen));
+      inputs = run.players.map(p => steerCat(run, p, tick, policy, seenChests, seenLegendary));
     } else if (tick % 12 === 1) {
       inputs = inputs.map(({ moveX, moveZ }) => ({ ...IDLE, moveX, moveZ }));
     }
     record?.(inputs);
-    const buyer = inputs.findIndex(i => i.buy);
-    const quote = buyer < 0 ? undefined : run.discoveries.offer(run.players[buyer]);
+    // Offers exist only on the paid-Chest tree. Count even a brief pass between decisions.
+    let quote: ReturnType<typeof run.discoveries.offer>;
+    for (const p of run.players) {
+      const offer = run.discoveries.offer?.(p);
+      if (!offer) continue;
+      inRange.add(offer.chest.id);
+      seenChests.add(offer.chest.id);
+      if (offer.name === 'Legendary Chest') seenLegendary.add(offer.chest.id);
+      if (inputs[p.id].buy && !offer.reason) quote ??= offer;
+    }
     run.step(inputs);
     if (first === null && run.currency >= FIRST_CHEST_PRICE) first = Math.round(run.time);
     if (quote?.chest.done) {
@@ -98,7 +110,7 @@ export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: A
       if (e.type === 'hurt') hurt += e.amount;
       if (e.type === 'discovery' && e.what === 'gong') gongs++;
       if (e.type === 'discovery' && e.what === 'pack-beaten') packs++;
-      if (e.type === 'reward') rewards.push({ source: quote!.name, luck: run.players[e.player].stats.luck, tier: e.item.rarity, time: Math.round(run.time) });
+      if (e.type === 'reward' && quote) rewards.push({ source: quote.name, luck: run.players[e.player].stats.luck, tier: e.item.rarity, time: Math.round(run.time) });
     }
     run.events.length = 0;
     if (tick % 60 === 59) awake += run.enemies.filter(e => !e.asleep).length;
@@ -110,7 +122,7 @@ export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: A
       awake = 0;
     }
   }
-  return { seed, cats: cats.join('+'), policy, first, boughtAt, spend, bought: run.purchases, reachable: reachable.size, seen: seen.size, legendary, gongs, packs,
+  return { seed, cats: cats.join('+'), policy, first, boughtAt, spend, bought: run.purchases, seenChests: seenChests.size, inRange: inRange.size, seenLegendary: seenLegendary.size, legendary, gongs, packs,
     time: Math.round(run.time), phase: run.phase, boss: !!run.boss || run.waves.bossesBeaten > 0, won: run.waves.bossesBeaten, kills: run.kills, hurt: Math.round(hurt), damage: damage(),
     evolutions: run.players.flatMap(p => p.weapons.filter(w => w.evolution)).length, loot: run.players.map(p => p.loot), rewards, minutes };
 }

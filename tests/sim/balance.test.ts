@@ -29,3 +29,9 @@ test('seed and recorded inputs reproduce a complete Run including purchases', ()
   }
   expect(replay).toEqual(original);
 }, 30000);
+
+test('seeing a Chest from the meadow does not count as getting within buying range', () => {
+  const row = play(1, ['taiga'], 'idle', 1);
+  expect(row.seenChests).toBeGreaterThan(0);
+  expect(row.inRange).toBe(0);
+});

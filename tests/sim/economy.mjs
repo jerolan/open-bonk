@@ -57,8 +57,8 @@ function summary(rs) {
   const range = key => spread(rs.map(r => r[key]));
   const economy = rs[0].policy === 'legacy' ? {} : {
     affordable: times(rs.map(r => r.first)), firstBuy: times(rs.map(r => r.boughtAt)), spend: range('spend'),
-    buys: range('bought'), boughtReachable: `${sum('bought')}/${sum('reachable')}`,
-    cleared: count(r => r.reachable && r.bought === r.reachable), crowns: `${sum('legendary')}/${sum('seen')}`,
+    buys: range('bought'), boughtSeen: `${sum('bought')}/${sum('seenChests')}`, boughtInRange: `${sum('bought')}/${sum('inRange')}`,
+    cleared: count(r => r.seenChests && r.bought === r.seenChests), crowns: `${sum('legendary')}/${sum('seenLegendary')}`,
     packs: `${sum('packs')}/${sum('gongs')}`,
   };
   return { n: rs.length, ...economy, seconds: range('time'), kills: range('kills'), hurt: range('hurt'),
@@ -66,7 +66,7 @@ function summary(rs) {
 }
 
 function report(rows) {
-  console.log('p10/median/p90; times in seconds among successes, misses counted separately. Counts per Run unless summed as bought/reachable, Legendary bought/seen or packs completed/rung.');
+  console.log('p10/median/p90; times in seconds among successes, misses counted separately. Counts per Run unless summed as bought/seen, bought/in range, Legendary bought/seen or packs completed/rung.');
   for (const cats of [...parties, 'solo', 'coop']) {
     const group = rows.filter(r => cats === r.cats || cats === (r.cats.includes('+') ? 'coop' : 'solo'));
     console.log('\n' + cats);
@@ -110,6 +110,29 @@ if (!isMainThread) {
     const row = policy === 'endless' ? pilot(seed, cats.split('+'), 'greedy', 1800) :
       pilot(seed, cats.split('+'), policy === 'legacy' ? 'none' : policy);
     parentPort.postMessage({ ...row, policy });
+  }
+} else if (process.argv.includes('--check-legacy')) {
+  const dir = mkdtempSync(join(tmpdir(), 'bonk-'));
+  try {
+    const legacy = exportLegacy(dir);
+    const { drive } = await import(legacy);
+    const { newRun } = await import(new URL('new-run.ts', legacy));
+    for (const seed of [11, 12, 13]) {
+      const run = newRun(seed, 'wallenna');
+      const chest = run.discoveries.list[0];
+      const [p] = run.players;
+      while (!chest.done && run.time < 12 && run.phase === 'active') {
+        const length = Math.hypot(chest.x - p.x, chest.z - p.z);
+        run.step([{ moveX: (chest.x - p.x) / length, moveZ: (chest.z - p.z) / length, dodge: false, jump: false }]);
+      }
+      const reward = run.events.find(e => e.type === 'reward');
+      if (!chest.done || !reward) throw new Error('Missed the automatic Chest');
+      const result = drive(run, 'none');
+      if (result.rewards.length) throw new Error('Legacy Upgrade counted as loot');
+      console.log(seed, reward.id, result.phase, result.time);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 } else {
   const file = process.argv[2] ?? 'economy.jsonl';

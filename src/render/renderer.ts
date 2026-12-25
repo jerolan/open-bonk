@@ -104,7 +104,8 @@ export class GameRenderer {
     return { geometries: memory.geometries, textures: memory.textures, drawCalls: render.calls, triangles: render.triangles };
   }
 
-  renderRun(run: Run, views: ViewAngles[], alpha: number, dt: number): void {
+  /** Shows the Run once for each of the players in `seats`. */
+  renderRun(run: Run, seats: readonly number[], views: ViewAngles[], alpha: number, dt: number): void {
     this.time += dt;
     this.creatures.update(run.enemies, alpha);
     this.shots.update(run.shots, alpha, this.time);
@@ -125,7 +126,7 @@ export class GameRenderer {
     this.shadows.count = shadow;
     this.shadows.instanceMatrix.needsUpdate = true;
     this.effects.update(dt);
-    this.draw(run.players.map((_, i) => this.follow(i, views[i], dt)));
+    this.draw(seats.map((player, i) => this.follow(player, views[i], dt)));
   }
 
   /** The cats pose behind the menus while the camera sways. */

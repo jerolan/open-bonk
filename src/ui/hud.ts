@@ -47,6 +47,8 @@ const WAVES: Record<WaveMoment, [string, string]> = {
 /** In-game readouts. Builds DOM once per Run and then only touches what changed. */
 export class Hud {
   private panels: PlayerPanel[] = [];
+  /** The players on this device, one per panel. */
+  private seats: readonly number[] = [];
   private clockText?: HTMLElement;
   private tallyText?: HTMLElement;
   private hint?: HTMLElement;
@@ -56,13 +58,15 @@ export class Hud {
 
   constructor(private readonly root: HTMLElement) {}
 
-  build(run: Run): void {
-    const width = 100 / run.players.length;
+  build(run: Run, seats: readonly number[]): void {
+    this.seats = seats;
+    const width = 100 / seats.length;
     this.root.innerHTML =
-      run.players
+      seats
+        .map((player) => run.players[player])
         .map(
           (p, i) => `
-      <section class="view p${i + 1}" style="left:${i * width}%;width:${width}%" aria-label="Player ${i + 1}">
+      <section class="view p${p.id + 1}" style="left:${i * width}%;width:${width}%" aria-label="Player ${p.id + 1}">
         <div class="hurt"></div>
         <div class="finder outlined" data-finder><i>▲</i><span></span></div>
         <div class="offer" hidden></div>
@@ -156,13 +160,13 @@ export class Hud {
   /** Tells every player what just happened in the shared world. */
   announce(what: DiscoveryMoment): void {
     const [title, text] = MOMENTS[what];
-    this.panels.forEach((_, i) => this.toast(i, `<span><b>${title}</b>${text}</span>`));
+    for (const player of this.seats) this.toast(player, `<span><b>${title}</b>${text}</span>`);
   }
 
   /** Warns everyone about what is coming. */
   warn(what: WaveMoment): void {
     const [title, text] = WAVES[what];
-    this.panels.forEach((_, i) => this.toast(i, `<span><b>${title}</b>${text}</span>`, 'warning'));
+    for (const player of this.seats) this.toast(player, `<span><b>${title}</b>${text}</span>`, 'warning');
   }
 
   reward(player: number, item: LootItem, stacks: number): void {
@@ -175,7 +179,7 @@ export class Hud {
   }
 
   private toast(player: number, html: string, kind = ''): void {
-    const root = this.panels[player]?.toasts;
+    const root = this.panels[this.seats.indexOf(player)]?.toasts;
     if (!root) return;
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
@@ -201,7 +205,7 @@ export class Hud {
   }
 
   hurt(player: number): void {
-    const panel = this.panels[player];
+    const panel = this.panels[this.seats.indexOf(player)];
     if (panel) panel.hurtLevel = 1;
   }
 
@@ -216,7 +220,8 @@ export class Hud {
     if (boss) this.boss!.querySelector('i')!.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
     this.root.classList.toggle('fighting', !!boss);
     this.hint!.style.opacity = run.time > 7 ? '0' : '1';
-    run.players.forEach((p, i) => {
+    this.seats.forEach((player, i) => {
+      const p = run.players[player];
       const panel = this.panels[i];
       panel.hp.style.transform = `scaleX(${p.hp / p.stats.maxHp})`;
       setText(panel.hpText, `${Math.ceil(p.hp)} / ${Math.round(p.stats.maxHp)}`);
@@ -238,7 +243,7 @@ export class Hud {
         el.dataset.left = String(left);
         if (left <= 0) el.remove();
       }
-      if (panel.partner) this.pointToPartner(panel.partner, run, i, views[i].yaw);
+      if (panel.partner) this.pointToPartner(panel.partner, run, player, views[i].yaw);
       const danger = p.hp < p.stats.maxHp * 0.3 ? 0.35 : 0;
       panel.hurt.style.opacity = String(Math.max(danger, panel.hurtLevel * 0.7));
     });

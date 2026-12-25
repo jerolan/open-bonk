@@ -1,4 +1,4 @@
-import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
 import { snapshot, until, watchErrors } from './helpers.ts';
 
 const open: BrowserContext[] = [];
@@ -6,16 +6,16 @@ const open: BrowserContext[] = [];
 export const closeDevices = () => test.afterEach(async () => void (await Promise.all(open.splice(0).map((c) => c.close()))));
 
 /** Another device: its own storage, its own page. */
-export async function device(browser: Browser, url = './'): Promise<Page> {
-  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:4173/open-bonk/', viewport: { width: 844, height: 390 } });
+export async function device(browser: Browser, url = './', options: BrowserContextOptions = {}): Promise<Page> {
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:4173/open-bonk/', viewport: { width: 844, height: 390 }, ...options });
   open.push(context);
   const page = await context.newPage();
   await page.goto(url);
   return page;
 }
 
-export async function twoDevices(browser: Browser, url?: string) {
-  const [host, guest] = [await device(browser, url), await device(browser, url)];
+export async function twoDevices(browser: Browser, url?: string, options?: BrowserContextOptions) {
+  const [host, guest] = [await device(browser, url, options), await device(browser, url, options)];
   return { host, guest, errors: [watchErrors(host), watchErrors(guest)] };
 }
 
@@ -57,6 +57,23 @@ export async function pair(host: Page, guest: Page): Promise<void> {
   const reply = await answer(guest, await createLobby(host));
   await pasteCode(host, reply);
   for (const page of [host, guest]) await until(page, (s) => !!s.nearby.lobby?.theirs, 30_000);
+}
+
+/** From the shared Lobby into a Run on both devices. */
+export async function startShared(host: Page, guest: Page, how: 'click' | 'tap' = 'click'): Promise<void> {
+  for (const page of [guest, host]) await page.getByRole('button', { name: 'Ready', exact: true })[how]();
+  await host.locator('[data-action="start"]')[how]();
+  for (const page of [host, guest]) await until(page, (s) => !!s.run);
+}
+
+/** Agrees to go on with a waiting Run. The pause ignores presses for a moment, so this presses until one counts. */
+export async function sayReady(page: Page, how: 'click' | 'tap' = 'click'): Promise<void> {
+  await expect(async () => {
+    const { nearby, screen } = await snapshot(page);
+    if (screen === 'playing' || nearby.run!.ready[nearby.run!.seat]) return;
+    await page.getByRole('button', { name: 'Ready', exact: true })[how]({ timeout: 1000 });
+    throw new Error('not yet');
+  }).toPass({ intervals: [200], timeout: 15_000 });
 }
 
 export { snapshot };

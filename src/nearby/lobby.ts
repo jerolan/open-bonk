@@ -13,7 +13,7 @@ export interface Seat {
 const known = <T extends string>(all: Record<T, unknown>, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(all, v);
 
 /** What another device says about its Loadout, or null if this release knows no such thing. */
-function parseLoadout({ cat, item, hat }: Record<string, unknown>): Loadout | null {
+export function parseLoadout({ cat, item, hat }: Record<string, unknown>): Loadout | null {
   if (!known<CharacterId>(CHARACTERS, cat)) return null;
   if (item !== null && !known<WeaponId>(WEAPONS, item)) return null;
   if (hat !== null && !known<HatId>(HATS, hat)) return null;

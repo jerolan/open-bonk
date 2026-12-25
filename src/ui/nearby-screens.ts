@@ -1,12 +1,14 @@
 import type { SaveData } from '../save.ts';
 import { CHARACTERS, MODIFIERS } from '../sim/content.ts';
+import type { Run } from '../sim/run.ts';
 import type { ModifierId } from '../sim/types.ts';
 import type { LinkEnd } from '../nearby/link.ts';
 import type { Lobby, Seat } from '../nearby/lobby.ts';
 import type { PairingProblem } from '../nearby/pairing.ts';
 import type { CameraProblem } from '../nearby/qr.ts';
+import type { SharedRun } from '../nearby/shared-run.ts';
 import { activeChallenges } from './home-screens.ts';
-import { loadoutRows, ROW_NAMES, rowText, startingItem } from './screens.ts';
+import { loadoutRows, lootList, ROW_NAMES, rowText, startingItem } from './screens.ts';
 
 export type NearbyProblem = PairingProblem | CameraProblem | 'no_clipboard';
 
@@ -108,7 +110,7 @@ export const endedScreen = (end: LinkEnd) =>
   <div class="stack"><button class="btn primary" data-action="retry">Try again<small>With new codes.</small></button><button class="btn" data-action="back">Back to title</button></div>`,
   );
 
-export function nearbyLobbyScreen(lobby: Lobby, { unlocks }: SaveData, quiet: boolean, playable: boolean): string {
+export function nearbyLobbyScreen(lobby: Lobby, { unlocks }: SaveData, quiet: boolean): string {
   const { mine, theirs, isHost, modifiers } = lobby;
   const rows = loadoutRows(unlocks)
     .map(
@@ -130,11 +132,9 @@ export function nearbyLobbyScreen(lobby: Lobby, { unlocks }: SaveData, quiet: bo
   const both = lobby.bothReady;
   const start = !both
     ? 'Start needs both players ready.'
-    : !playable
-      ? 'Both ready! Shared Runs are still being built, so this Lobby cannot start one yet.'
-      : isHost
-        ? 'Both ready!'
-        : 'Both ready! The Host starts the Run.';
+    : isHost
+      ? 'Both ready!'
+      : 'Both ready! The Host starts the Run.';
   return `<div class="center panel wide low nearby" role="dialog" aria-label="Lobby">
   <h1>${isHost ? 'Your Lobby' : 'The Host\'s Lobby'}</h1>
   <p class="link ${quiet ? 'quiet' : ''}" role="status">${quiet ? 'Nothing heard from the other device. Waiting for it.' : `Connected. ${start}`}</p>
@@ -142,8 +142,32 @@ export function nearbyLobbyScreen(lobby: Lobby, { unlocks }: SaveData, quiet: bo
   ${challenges}
   <div class="stack">
     <button class="btn ${mine.ready ? '' : 'primary'}" data-action="ready" aria-pressed="${mine.ready}">${mine.ready ? 'Not ready after all' : 'Ready'}</button>
-    ${isHost && playable ? `<button class="btn primary" data-action="start" ${both && !quiet ? '' : 'disabled'}>Start Run</button>` : ''}
+    ${isHost ? `<button class="btn primary" data-action="start" ${both && !quiet ? '' : 'disabled'}>Start Run</button>` : ''}
     <button class="btn" data-action="back">Leave</button>
   </div>
 </div>`;
+}
+
+/** The Run waits until both players say they are ready to go on. */
+export function sharedPauseScreen({ run, ready, seat }: SharedRun, quiet: boolean, lostDevice: boolean): string {
+  const [mine, theirs] = [ready[seat], ready[1 - seat]];
+  const status = quiet ? 'Nothing heard from the other device. Waiting for it.' : mine ? 'Waiting for your partner.' : theirs ? 'Your partner is ready.' : 'The Run goes on when you are both ready.';
+  const loot = lootList(run);
+  return `<div class="scrim"></div><div class="center panel paused" role="dialog" aria-label="Paused"><h1>Paused</h1>
+    <p class="link ${quiet ? 'quiet' : ''}" role="status">${status}</p>
+    ${lostDevice ? '<p class="notice" role="alert"><b>You lost your controller.</b> Reconnect it, or go on with what you have at hand.</p>' : ''}${activeChallenges(run.modifiers)}
+    <div class="stack">
+      <button class="btn ${mine ? '' : 'primary'}" data-action="ready" aria-pressed="${mine}">${mine ? 'Not ready after all' : 'Ready'}</button>
+      <button class="btn" data-action="settings">Settings</button>
+      <button class="btn" data-action="quit">End Run<small>For both, back to the Lobby.</small></button>
+    </div>${loot ? `<div class="loot-list" tabindex="0" role="region" aria-label="Loot Items">${loot}</div>` : ''}</div>`;
+}
+
+/** What a finished shared Run offers. Only the Host can take it on into Endless Mode. */
+export function sharedChoices(run: Run, isHost: boolean, over: boolean): string {
+  const goesOn = run.canContinue && !over;
+  return `${goesOn && !isHost ? '<p>The Host can take you both on into Endless Mode.</p>' : ''}<div class="stack">
+    ${goesOn && isHost ? '<button class="btn primary" data-action="endless">Endless Mode<small>Keep your Builds. The forest only gets angrier.</small></button>' : ''}
+    <button class="btn ${goesOn && isHost ? '' : 'primary'}" data-action="lobby">Back to the Lobby</button>
+  </div>`;
 }

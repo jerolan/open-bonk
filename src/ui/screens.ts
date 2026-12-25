@@ -91,6 +91,16 @@ export const lobbyScreen = (slots: PlayerSlots, { loadouts, unlocks, modifiers }
   </div>
 </div>`;
 
+export const lootList = (run: Run) =>
+  run.players
+    .map((p, i) => {
+      const items = LOOT.filter((item) => p.loot[item.id]);
+      if (!items.length) return '';
+      return `<section><h2>P${i + 1} · ${CHARACTERS[p.character].name}</h2>
+      <ul aria-label="Player ${i + 1} loot">${items.map((item) => `<li><b>${item.name} ×${p.loot[item.id]}</b> ${item.effect}</li>`).join('')}</ul></section>`;
+    })
+    .join('');
+
 export function pauseScreen(slots: PlayerSlots, run: Run): string {
   const missing = slots.owners.indexOf(null) + 1;
   const notice = missing
@@ -98,13 +108,7 @@ export function pauseScreen(slots: PlayerSlots, run: Run): string {
         slots.owners.length > 1 ? 'Reconnect it and press <kbd>A</kbd>, or press <kbd>Enter</kbd> to use the keyboard.' : 'Reconnect it, or go on with what you have at hand.'
       }</p>`
     : '';
-  const loot = run.players.map((p, i) => {
-    const items = LOOT.filter(item => p.loot[item.id]);
-    if (!items.length) return '';
-    return `<section><h2>P${i + 1} · ${CHARACTERS[p.character].name}</h2>
-      <ul aria-label="Player ${i + 1} loot">${items.map(item =>
-        `<li><b>${item.name} ×${p.loot[item.id]}</b> ${item.effect}</li>`).join('')}</ul></section>`;
-  }).join('');
+  const loot = lootList(run);
   return `<div class="scrim"></div><div class="center panel paused" role="dialog" aria-label="Paused"><h1>Paused</h1>${notice}${activeChallenges(run.modifiers)}
     <div class="stack">
       <button class="btn primary" data-action="resume">${missing ? 'Continue anyway' : 'Resume'}</button>
@@ -129,23 +133,27 @@ const payment = ({ reward, sardines, affordable }: Payment) => `<div class="paym
   reward.bonus ? ` <span>(${reward.bonus} from Challenges)</span>` : ''
 }<br />You have ${sardines}.${affordable ? ' There is something new for you in Unlocks.' : ''}</p></div>`;
 
-export const victoryScreen = (run: Run, paid: Payment) => `<div class="scrim light"></div>
+const victoryChoices = (run: Run) => `<div class="stack">
+    ${run.canContinue ? '<button class="btn primary" data-action="endless">Endless Mode<small>Keep your Build. The forest only gets angrier.</small></button>' : ''}
+    <button class="btn ${run.canContinue ? '' : 'primary'}" data-action="restart">New Run</button>
+    <button class="btn" data-action="quit">Back to title</button>
+  </div>`;
+
+export const victoryScreen = (run: Run, paid: Payment, choices = victoryChoices(run)) => `<div class="scrim light"></div>
 <div class="center panel" role="dialog" aria-label="Victory"><h1>Unplugged!</h1>
   <p>The Suck-o-Tron 9000 is scrap and the nap spot is yours again. You won this Run${run.canContinue ? '' : ', with your very last breath'}.</p>
   ${tally(run)}
   ${payment(paid)}
-  <div class="stack">
-    ${run.canContinue ? '<button class="btn primary" data-action="endless">Endless Mode<small>Keep your Build. The forest only gets angrier.</small></button>' : ''}
-    <button class="btn ${run.canContinue ? '' : 'primary'}" data-action="restart">New Run</button>
-    <button class="btn" data-action="quit">Back to title</button>
-  </div></div>`;
+  ${choices}</div>`;
 
-export const resultScreen = (run: Run, paid: Payment) => `<div class="scrim"></div>
+const RESULT_CHOICES = `<div class="stack">
+    <button class="btn primary" data-action="restart">Try again</button>
+    <button class="btn" data-action="quit">Back to title</button>
+  </div>`;
+
+export const resultScreen = (run: Run, paid: Payment, choices = RESULT_CHOICES) => `<div class="scrim"></div>
 <div class="center panel" role="dialog" aria-label="${run.endless ? 'Endless Mode over' : 'Defeat'}"><h1>${run.endless ? 'What a Run!' : 'Bonked!'}</h1>
   <p>${run.endless ? 'You won, and then kept going. Legend has it the rats still talk about it.' : run.boss ? 'So close! It already looks smug about it.' : 'The rats are flexing over your nap spot.'}</p>
   ${tally(run)}
   ${payment(paid)}
-  <div class="stack">
-    <button class="btn primary" data-action="restart">Try again</button>
-    <button class="btn" data-action="quit">Back to title</button>
-  </div></div>`;
+  ${choices}</div>`;

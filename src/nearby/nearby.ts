@@ -6,6 +6,7 @@ import type { LoadoutRow } from '../ui/screens.ts';
 import { PeerLink } from './link.ts';
 import { Lobby } from './lobby.ts';
 import { decodePairing, PairingError } from './pairing.ts';
+import { GuestRun, HostRun, parsePlan, type SharedRun, type Wire } from './shared-run.ts';
 import { drawQr, QrCamera } from './qr.ts';
 
 /** What the rest of the game lends to Nearby Co-op. */
@@ -19,13 +20,18 @@ export interface NearbyHost {
   toggleChallenge(id: ModifierId): void;
   /** Shows the cats of both seats behind the menu. */
   pose(loadouts: Loadout[]): void;
+  seed(): number;
+  /** Shows a shared Run that just began. */
+  play(run: SharedRun): void;
   exit(): void;
 }
 
 const INVITE = '#c=';
 
-/** Pairs two devices and keeps their Lobby. */
+/** Pairs two devices, and keeps their Lobby and the Run they share. */
 export class Nearby {
+  /** The Run in progress, until this player is back in the Lobby. */
+  run: SharedRun | undefined;
   private link: PeerLink | undefined;
   private lobby: Lobby | undefined;
   private readonly camera = new QrCamera();
@@ -48,6 +54,10 @@ export class Nearby {
     return !!this.link?.alive;
   }
 
+  get quiet(): boolean {
+    return this.link?.phase !== 'open';
+  }
+
   open(): void {
     this.reset();
     this.place = 'choice';
@@ -67,9 +77,17 @@ export class Nearby {
     this.game.exit();
   }
 
+  /** Leaves the shared Run for the Lobby, or for what became of it. */
+  leaveRun(): void {
+    this.run?.quit();
+    this.run = undefined;
+    this.posed = this.shown = '';
+    this.render();
+  }
+
   /** What may be shown or exported: no codes, addresses or anything else that identifies a device. */
   summary() {
-    const { link, lobby } = this;
+    const { link, lobby, run } = this;
     const trips = [...(link?.trips ?? [])].sort((a, b) => a - b);
     return {
       role: link ? (link.isHost ? 'host' : 'guest') : null,
@@ -79,13 +97,14 @@ export class Nearby {
       tripMs: trips.length ? Math.round(trips[trips.length >> 1] * 10) / 10 : null,
       problem: this.problem,
       lobby: lobby && { mine: structuredClone(lobby.mine), theirs: structuredClone(lobby.theirs), modifiers: [...lobby.modifiers], bothReady: lobby.bothReady },
+      run: run ? { seat: run.seat, paused: run.paused, ready: [...run.ready], over: run.over, stretch: run.stretch, ...run.traffic } : null,
     };
   }
 
   private reset(): void {
     this.camera.stop();
     this.link?.leave();
-    this.link = this.lobby = undefined;
+    this.link = this.lobby = this.run = undefined;
     this.problem = null;
     this.place = 'closed';
     this.posed = '';
@@ -99,8 +118,8 @@ export class Nearby {
       this.game.build,
       {
         changed: () => link === this.link && this.changed(link),
-        message: (m) => link === this.link && this.lobby?.read(m) && this.render(),
-        update: () => {},
+        message: (m) => link === this.link && this.read(m),
+        update: (data) => link === this.link && this.run?.update(data, performance.now()),
       },
       invite,
     );
@@ -112,12 +131,60 @@ export class Nearby {
   private changed(link: PeerLink): void {
     if (link.alive && !this.lobby) {
       this.camera.stop();
+      this.problem = null;
       this.lobby = new Lobby(link.isHost, this.game.save().loadouts[0], this.game.challenges(), (m) => link.send(m));
       this.lobby.announce();
     }
     if (link.phase === 'closed') this.camera.stop();
     this.render();
   }
+
+  private read(m: Record<string, unknown>): void {
+    if (this.lobby?.read(m)) this.render();
+    else if (m.t === 'run') this.follow(m);
+    else this.run?.read(m);
+  }
+
+  /** The Host started. A Guest who is not ready for exactly this Run after all stays in the Lobby. */
+  private follow(m: Record<string, unknown>): void {
+    const { link, lobby } = this;
+    const plan = parsePlan(m);
+    if (!link || link.isHost || !plan) return;
+    const { cat, item, hat } = plan.loadouts[1];
+    const mine = lobby!.mine;
+    const agreed = mine.ready && mine.loadout.cat === cat && mine.loadout.item === item && mine.loadout.hat === hat;
+    if (agreed && !this.run) this.begin(new GuestRun(plan, this.wire));
+    else link.send({ t: 'over', run: plan.id });
+  }
+
+  private start(): void {
+    const { link, lobby } = this;
+    if (!link?.isHost || link.phase !== 'open' || !lobby?.bothReady) return;
+    const [id] = crypto.getRandomValues(new Uint32Array(1));
+    const plan = { id, seed: this.game.seed(), loadouts: [lobby.mine.loadout, lobby.theirs!.loadout], modifiers: lobby.modifiers };
+    const run = new HostRun(plan, this.wire);
+    run.announce();
+    this.begin(run);
+  }
+
+  private begin(run: SharedRun): void {
+    this.run = run;
+    // The next Run takes a new agreement.
+    this.lobby!.unready();
+    this.game.play(run);
+  }
+
+  /** The connection as the Run sees it, whichever one that is by then. */
+  private readonly wire: Wire = ((nearby: Nearby) => ({
+    get open() {
+      return nearby.link?.phase === 'open';
+    },
+    get backlog() {
+      return nearby.link?.backlog ?? 0;
+    },
+    send: (m) => nearby.link?.send(m),
+    sendUpdate: (data) => nearby.link?.sendUpdate(data),
+  }))(this);
 
   /** Reads a code from the camera, a link or the clipboard. Returns whether it was the right one. */
   private use(text: string): boolean {
@@ -170,7 +237,8 @@ export class Nearby {
       this.reset();
       if (hosted) this.connect();
       else this.join();
-    } else if (name === 'scan') void this.scan();
+    } else if (name === 'start') this.start();
+    else if (name === 'scan') void this.scan();
     else if (name === 'copy') void this.copy();
     else if (name === 'paste') void this.paste();
     else if (lobby) {
@@ -227,6 +295,7 @@ export class Nearby {
   }
 
   private render(focus?: string): void {
+    if (this.run) return;
     const { menu, overlay } = this.game;
     const { link, lobby, camera, problem } = this;
     const now = link?.phase === 'quiet' ? 'open' : (link?.phase ?? this.place);
@@ -269,7 +338,7 @@ export class Nearby {
       case 'closed':
         return endedScreen(link.end!);
       default:
-        return nearbyLobbyScreen(lobby!, this.game.save(), link.phase === 'quiet', false);
+        return nearbyLobbyScreen(lobby!, this.game.save(), link.phase === 'quiet');
     }
   }
 

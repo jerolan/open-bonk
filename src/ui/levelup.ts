@@ -32,6 +32,8 @@ const pairing = (p: Player, { id }: Choice) => {
 export class LevelUpLayer {
   private run?: Run;
   private slots?: PlayerSlots;
+  /** The players choosing on this device. */
+  private seats: readonly number[] = [];
   private cursors: number[] = [];
   private guards: PressGuard[] = [];
 
@@ -45,9 +47,10 @@ export class LevelUpLayer {
     });
   }
 
-  open(run: Run, slots: PlayerSlots): void {
+  open(run: Run, slots: PlayerSlots, seats: readonly number[]): void {
     this.run = run;
     this.slots = slots;
+    this.seats = seats;
     this.cursors = run.players.map(() => 0);
     this.guards = run.players.map(() => new PressGuard());
     for (const guard of this.guards) guard.start(GUARD_MS);
@@ -57,23 +60,35 @@ export class LevelUpLayer {
   refresh(): void {
     const { run, slots } = this;
     if (!run || !slots) return;
-    const width = 100 / run.players.length;
-    this.root.innerHTML = `<div class="scrim light"></div>${run.offers
-      .map((offer, i) => {
+    const width = 100 / this.seats.length;
+    this.root.innerHTML = `<div class="scrim light"></div>${this.seats
+      .map((i, column) => {
+        const offer = run.offers[i];
         const waiting = offer.picked >= 0;
-        const lost = slots.owners[i] === null;
+        const lost = slots.owners[column] === null;
         const cards = offer.options
           .map(
             (c, n) => `<button class="btn card ${c.id in EVOLUTIONS ? 'evolution' : c.level === 1 && !(c.id in INSTANTS) ? 'new' : ''}" data-pick="${i}:${n}" ${waiting ? 'disabled' : ''} ${offer.picked === n ? 'data-picked' : ''}>
               ${icon(c.id)}<span><b>${UPGRADES[c.id].name}</b><em>${kindOf(c)}</em><small>${UPGRADES[c.id].levels[c.level - 1]}</small>${pairing(run.players[i], c)}</span></button>`,
           )
           .join('');
-        const note = waiting ? 'Waiting for your partner...' : lost ? 'Press A or Enter on a free device to choose.' : 'Choose one';
-        return `<section class="levelup p${i + 1}" style="left:${i * width}%;width:${width}%" role="dialog" aria-label="Level-up, player ${i + 1}">
+        const note = waiting ? 'Waiting for your partner...' : lost ? 'Press A or Enter on a free device to choose.' : this.invitation(i);
+        return `<section class="levelup p${i + 1}" style="left:${column * width}%;width:${width}%" role="dialog" aria-label="Level-up, player ${i + 1}">
           <h1 class="outlined">Level ${run.level}!</h1><p class="outlined" role="status">${note}</p><div class="stack">${cards}</div></section>`;
       })
       .join('')}`;
     this.highlight();
+  }
+
+  /** The partner chose on another device. Leaves the cards alone, in case one is being pressed. */
+  partnerChose(): void {
+    const [mine] = this.seats;
+    if (this.run!.offers[mine].picked < 0) this.root.querySelector('.levelup [role="status"]')!.textContent = this.invitation(mine);
+  }
+
+  private invitation(player: number): string {
+    const away = this.run!.offers.some((o, i) => i !== player && o.picked >= 0 && !this.seats.includes(i));
+    return away ? 'Choose one. Your partner is waiting.' : 'Choose one';
   }
 
   /** Call once per frame and player while the choice is open. */
@@ -91,13 +106,14 @@ export class LevelUpLayer {
   }
 
   private highlight(): void {
-    this.run!.offers.forEach((offer, i) => {
+    this.seats.forEach((i) => {
+      const offer = this.run!.offers[i];
       offer.options.forEach((_, n) => {
         const card = this.root.querySelector<HTMLElement>(`[data-pick="${i}:${n}"]`)!;
         const on = offer.picked < 0 && this.cursors[i] === n;
         card.classList.toggle('cursor', on);
         // Alone, real focus also tells assistive technology what is selected.
-        if (on && this.run!.offers.length === 1) card.focus({ preventScroll: true });
+        if (on && this.seats.length === 1) card.focus({ preventScroll: true });
       });
     });
   }
@@ -105,6 +121,6 @@ export class LevelUpLayer {
   /** In co-op, mouse and touch belong to the keyboard player, or stand in for a lost controller. */
   private pointerMayChooseFor(player: number): boolean {
     const owners = this.slots!.owners;
-    return owners.length === 1 || owners[player] === KEYBOARD || owners[player] === null;
+    return owners.length === 1 || owners[this.seats.indexOf(player)] === KEYBOARD || owners[this.seats.indexOf(player)] === null;
   }
 }

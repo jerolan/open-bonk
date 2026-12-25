@@ -6,6 +6,7 @@ import { KeyboardMouse } from './input/keyboard.ts';
 import { PlayerSlots } from './input/slots.ts';
 import { TouchDevice } from './input/touch.ts';
 import { Nearby, takeInvite } from './nearby/nearby.ts';
+import { HostRun, type SharedRun } from './nearby/shared-run.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { AutoQuality, DETAILS } from './render/quality.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
@@ -16,6 +17,7 @@ import { Hud } from './ui/hud.ts';
 import { LevelUpLayer } from './ui/levelup.ts';
 import { clock, MenuLayer } from './ui/menu.ts';
 import { challengesScreen, changeSetting, settingsScreen, unlocksScreen } from './ui/home-screens.ts';
+import { sharedChoices, sharedPauseScreen } from './ui/nearby-screens.ts';
 import { ReportPanel } from './ui/report.ts';
 import { characterScreen, loadoutRows, lobbyScreen, pauseScreen, resultScreen, titleScreen, victoryScreen, type LoadoutRow, type Payment } from './ui/screens.ts';
 import { TouchControls } from './ui/touch-controls.ts';
@@ -61,6 +63,8 @@ const CATS = Object.keys(CHARACTERS) as CharacterId[];
 const rows: LoadoutRow[] = ['cat', 'cat'];
 /** What the back button does in the open menu. */
 let goBack: () => void = () => {};
+/** The players of the Run that play on this device. Slots, views and inputs follow this order. */
+let seats: number[] = [0];
 let views: ViewAngles[] = [];
 let latched: PlayInput[] = [];
 let manualLook: number[] = [];
@@ -266,6 +270,8 @@ const nearby = new Nearby({
   changeLoadout: (row, by) => changeLoadout(0, row, by),
   toggleChallenge,
   pose: poseSeats,
+  seed: newSeed,
+  play: playShared,
   exit: () => showTitle('nearby'),
 });
 
@@ -321,26 +327,42 @@ function updateLobby(sampled: Sampled): void {
   if (slots.dropMissing(sampled)) showLobby(slots);
 }
 
+function newSeed(): number {
+  return fixedSeed ?? (Math.random() * 2 ** 31) | 0;
+}
+
 function startRun(): void {
+  const { loadouts } = save.data;
+  const chosen = slots.owners.map((_, i) => loadouts[i]);
+  const players = chosen.map(({ cat, item }) => ({ character: cat, item }));
+  begin(new Run({ seed: newSeed(), players, modifiers: challenges }), chosen, [...slots.owners.keys()]);
+}
+
+/** This device shows and plays one of the two cats. */
+function playShared(shared: SharedRun): void {
+  slots = new PlayerSlots(1);
+  claimAlone();
+  followed = 'playing';
+  adjusting = false;
+  begin(shared.run, shared.plan.loadouts, [shared.seat]);
+  if (document.hidden) pause();
+}
+
+function begin(next: Run, chosen: readonly Loadout[], here: number[]): void {
   payRun();
   paid = 0;
   runsStarted++;
-  const { loadouts } = save.data;
-  const chosen: Loadout[] = slots.owners.map((_, i) => loadouts[i]);
-  run = new Run({
-    seed: fixedSeed ?? (Math.random() * 2 ** 31) | 0,
-    players: chosen.map(({ cat, item }) => ({ character: cat, item })),
-    modifiers: challenges,
-  });
-  views = run.players.map(() => ({ yaw: Math.PI, pitch: 0.38 }));
-  latched = run.players.map(() => new PlayInput());
-  manualLook = run.players.map(() => 0);
+  run = next;
+  seats = here;
+  views = seats.map(() => ({ yaw: Math.PI, pitch: 0.38 }));
+  latched = seats.map(() => new PlayInput());
+  manualLook = seats.map(() => 0);
   accumulator = 0;
   renderer.setCharacters(
     chosen.map((l) => l.cat),
     { rings: run.players.length > 1, hats: chosen.map((l) => l.hat) },
   );
-  hud.build(run);
+  hud.build(run, seats);
   frames.reset();
   autoQuality.newRun();
   resume();
@@ -361,6 +383,10 @@ function captureMouse(): void {
 function pause(focus?: string): void {
   if (!run) return;
   if (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused') return;
+  if (nearby.run) {
+    nearby.run.interrupt();
+    return followShared(nearby.run);
+  }
   enter('paused');
   goBack = resume;
   keyboard.releasePointer();
@@ -374,6 +400,93 @@ function pause(focus?: string): void {
       if (action === 'settings') showSettings(() => pause('settings'));
     },
     { focus },
+  );
+}
+
+/** What the shared Run last asked this device to show. */
+let followed = '';
+/** The settings are open on top of the shared pause. */
+let adjusting = false;
+
+/** Either device can change what both show, so the screen follows the shared Run and not the other way around. */
+function followShared(shared: SharedRun): void {
+  const { run: active, seat } = shared;
+  const finished = active.phase === 'defeat' || active.phase === 'victory';
+  // Whoever is still reading the result leaves in their own time.
+  const over = shared.over || !nearby.connected;
+  if (over && !finished) return leaveShared();
+  if (shared.silent(performance.now())) shared.interrupt();
+  let next = active.phase === 'active' ? 'playing' : `${active.phase} ${active.level} ${over}`;
+  if (shared.paused && !finished) next = `paused ${shared.ready} ${nearby.quiet}`;
+  if (shared.paused && adjusting) return;
+  adjusting = false;
+  if (next !== followed) {
+    followed = next;
+    if (finished) showSharedResult(shared);
+    else if (shared.paused) showSharedPause(shared);
+    else resume();
+    picks = active.offers.map((o) => o.picked);
+  }
+  if (screen !== 'levelup' || shared.paused) return;
+  const now = active.offers.map((o) => o.picked);
+  if (now[seat] !== picks[seat]) levelUp.refresh();
+  else if (now[1 - seat] !== picks[1 - seat]) levelUp.partnerChose();
+  picks = now;
+}
+let picks: number[] = [];
+
+function leaveShared(): void {
+  payRun();
+  run = undefined;
+  hud.clear();
+  keyboard.releasePointer();
+  enter('nearby');
+  goBack = () => nearby.back();
+  nearby.leaveRun();
+}
+
+function showSharedPause(shared: SharedRun): void {
+  const fresh = screen !== 'paused';
+  const focus = fresh ? 'ready' : (document.activeElement as HTMLElement | null)?.dataset.action;
+  enter('paused');
+  keyboard.releasePointer();
+  const answer = () => {
+    claimAlone();
+    shared.setReady(!shared.ready[shared.seat]);
+  };
+  goBack = answer;
+  menu.show(
+    sharedPauseScreen(shared, nearby.quiet, !slots.full),
+    (action) => {
+      if (action === 'ready') answer();
+      if (action === 'quit') shared.quit();
+      if (action === 'settings') {
+        adjusting = true;
+        showSettings(() => {
+          adjusting = false;
+          showSharedPause(shared);
+        });
+      }
+    },
+    // The partner may pause in the middle of a jump.
+    { focus, guardMs: fresh ? 450 : 0 },
+  );
+}
+
+function showSharedResult(shared: SharedRun): void {
+  const { run: finished } = shared;
+  const won = finished.phase === 'victory';
+  const fresh = screen !== 'result';
+  enter('result');
+  goBack = () => {};
+  keyboard.releasePointer();
+  menu.show(
+    (won ? victoryScreen : resultScreen)(finished, settle(finished), sharedChoices(finished, shared instanceof HostRun, shared.over || !nearby.connected)),
+    (action) => {
+      if (action === 'endless' && shared instanceof HostRun) shared.continueEndless();
+      if (action === 'lobby') leaveShared();
+    },
+    { guardMs: fresh ? (won ? 1200 : 600) : 0 },
   );
 }
 
@@ -400,11 +513,12 @@ function updatePause(sampled: Sampled): void {
 function showLevelUp(active: Run): void {
   enter('levelup');
   keyboard.releasePointer();
-  levelUp.open(active, slots);
+  levelUp.open(active, slots, seats);
 }
 
 function chooseUpgrade(player: number, index: number): void {
   if (screen !== 'levelup' || !run) return;
+  if (nearby.run) return void nearby.run.choose(index);
   const { level } = run;
   if (!run.choose(player, index)) return;
   if (run.phase === 'active') {
@@ -423,12 +537,12 @@ function updateLevelUp(active: Run, sampled: Sampled): void {
   if (claimLostSlots(sampled)) return levelUp.refresh();
   slots.followActiveDevice(sampled);
   if (slots.owned(sampled).menu || sampled.get(KEYBOARD)!.menu) return pause();
-  const alone = active.players.length === 1;
-  const controls = active.players.map((_, i) => (alone ? merge(sampled.values()) : slots.controls(i, sampled)));
+  const alone = seats.length === 1;
+  const controls = seats.map((_, i) => (alone ? merge(sampled.values()) : slots.controls(i, sampled)));
   const { level } = active;
   controls.forEach((c, i) => {
     // Each press answers the offer the player was looking at, never the next one.
-    if (active.level === level) levelUp.navigate(i, c);
+    if (active.level === level) levelUp.navigate(seats[i], c);
   });
 }
 
@@ -560,19 +674,36 @@ function present(active: Run): void {
   active.events.length = 0;
 }
 
-function play(active: Run, sampled: Sampled, dt: number): void {
+/** What the partner on the other device wants from the next step. */
+const partner = new PlayInput();
+
+function play(active: Run, sampled: Sampled, dt: number, now: number): void {
   if (slots.dropMissing(sampled)) return pause();
   slots.followActiveDevice(sampled);
   claimLostSlots(sampled);
   if (slots.owned(sampled).menu || sampled.get(KEYBOARD)!.menu) return pause();
-  active.players.forEach((_, i) => steer(i, slots.controls(i, sampled), dt));
+  seats.forEach((_, i) => steer(i, slots.controls(i, sampled), dt));
+  const shared = nearby.run;
+  if (shared && !(shared instanceof HostRun)) {
+    // The Host takes the steps. This device only says what its player wants.
+    const [mine] = latched;
+    const offer = mine.buy && active.discoveries.offer(active.players[shared.seat]);
+    if (offer) shared.buy(offer);
+    shared.tick(now, mine);
+    mine.clearPresses();
+    return present(active);
+  }
+  const inputs = shared ? [latched[0], partner] : latched;
   accumulator = Math.min(accumulator + dt * speed, STEP * 6 * speed);
   while (accumulator >= STEP && active.phase === 'active') {
     accumulator -= STEP;
-    active.step(latched);
+    shared?.prepare(partner, now);
+    active.step(inputs);
     for (const input of latched) input.clearPresses();
   }
+  shared?.collect(active.events);
   present(active);
+  if (shared) return;
   if (active.phase === 'defeat') showResult(active);
   if (active.phase === 'victory') showVictory(active);
   if (active.phase === 'levelup') showLevelUp(active);
@@ -619,9 +750,12 @@ function frame(now: number): void {
   const dt = Math.min(0.1, interval / 1000);
   const started = performance.now();
   const sampled = devices.sample(dt);
+  if (nearby.run) followShared(nearby.run);
   // Behind the orientation gate no device can press anything.
-  if (mustRotate()) touch.clear();
-  else if (screen === 'playing' && run) play(run, sampled, dt);
+  if (mustRotate()) {
+    touch.clear();
+    if (nearby.run && !nearby.run.paused) pause();
+  } else if (screen === 'playing' && run) play(run, sampled, dt, now);
   else if (screen === 'levelup' && run) updateLevelUp(run, sampled);
   else if (screen === 'paused') updatePause(sampled);
   else if (screen === 'lobby') updateLobby(sampled);
@@ -630,14 +764,20 @@ function frame(now: number): void {
     if (controls.back || controls.menu) goBack();
     else menu.navigate(controls);
   }
+  const { run: shared } = nearby;
+  if (shared && run) {
+    if (shared instanceof HostRun || screen !== 'playing') shared.tick(now);
+    if (screen !== 'playing') present(run);
+  }
   const touchPlays = !!run && slots.owners[0] === TOUCH;
   document.body.classList.toggle('touch-play', touchPlays);
-  const me = run?.players[0];
+  const me = run?.players[seats[0]];
   const offer = run && me ? run.discoveries.offer(me) : undefined;
   touchControls.update(touchPlays && screen === 'playing', me ? 1 - Math.min(1, me.dodgeCooldown / me.stats.dodgeCooldown) : 1, !!offer);
   if (run) {
     hud.update(run, views, dt, slots.owners, offer);
-    renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);
+    const alpha = shared && !(shared instanceof HostRun) ? shared.alpha(performance.now()) : accumulator / STEP;
+    renderer.renderRun(run, seats, views, screen === 'playing' ? alpha : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);
   } else {
     renderer.renderShowcase(dt);
   }
@@ -713,7 +853,7 @@ function writeReport(): string {
 ${navigator.userAgent}
 Screen ${window.screen.width}x${window.screen.height} @${devicePixelRatio}, window ${innerWidth}x${innerHeight}, canvas ${size.join('x')}, touch points ${navigator.maxTouchPoints}
 
-Run: seed ${r.seed}, speed ${speed}x, ${r.players[0].character}, played by ${owners.join(' and ')}
+Run: seed ${r.seed}, speed ${speed}x, ${r.players[seats[0]].character}, played by ${owners.join(' and ')}
 At ${clock(r.time)}: ${r.phase}${r.endless ? ' (Endless)' : ''}, level ${r.level}, bosses beaten ${r.bossesBeaten}, ${r.enemies} enemies, ${saved.sardines} Sardines saved
 Graphics: ${saved.settings.quality}, detail step ${detail} (0 is full)
 

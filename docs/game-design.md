@@ -93,7 +93,7 @@ Count a distinct Chest as **seen** if a standing cat comes within 38 m at a deci
 
 480 normal Runs, 120 comparisons with `a74e557`, and 18 greedy attempts to continue into Endless Mode. Each active policy could afford the first Chest in 76/80 solo Runs (four deaths before earning 70) and 40/40 pairs. The 10th, 50th and 90th percentiles were 83/89/90 seconds solo and 57/60/61 co-op. All 76 solo successes and 26 pairs landed in the 60–120 second window; 14 pairs were early. Median first purchase was 92 and 63 seconds. Idle cats also earned 70 in 44/80 solo and 40/40 co-op Runs, but never came within range or reached the boss. Standing still can bank an opening purchase. A gong pack alone cannot fund one.
 
-Counts below are totals except median spend and duration (lower middle sample). Evolution counts Runs with at least one Evolution.
+Counts below are totals except median spend and duration (lower middle sample, as the script reports it). Medians in the text average the two middle samples. Evolution counts Runs with at least one Evolution.
 
 | Party and policy | Seconds | Spend | Bought / in range / seen | Legendary bought / seen | All seen bought | Evolution | Boss | Win |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|

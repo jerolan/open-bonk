@@ -56,7 +56,7 @@ kbd { font: inherit; font-weight: 700; background: var(--paper); color: var(--in
 .loot-list b { display: block; color: var(--gold); }
 @media (max-width: 520px) {
   .paused:has(.loot-list) { display: block; }
-  .loot-list { height: auto; margin-top: 18px; }
+  .loot-list { height: auto; max-height: 40vh; margin-top: 18px; }
   .loot-list:has(section + section) { grid-template-columns: 1fr; }
 }
 .center h1 { font-size: 38px; line-height: 1; margin-bottom: 12px; color: var(--gold); }

@@ -62,4 +62,8 @@ Dec 24, 2026: native touch in the mobile browser is the next priority after the 
 - Every Chest requires deliberate interaction and displays its price; no proximity purchase or free Chest. This supersedes the earlier no-Interact-control decision specifically for Chest purchases: use a contextual button, key, or touch affordance rather than a permanent extra touch control.
 - Opening a Chest grants a randomized Loot Item without a three-choice level-up screen or pausing the fight. Weapons and Passives remain the level-up pool; rarity belongs to Loot Items, with Common, Rare, Epic and Legendary tiers.
 - Completing a gong encounter unlocks a paid special Chest with improved rarity odds, not a free upgrade.
-- A guaranteed Legendary Chest may be present through seeded map generation, but never guaranteed to appear in a Run. Chest taxonomy, pricing, Luck, and co-op spending and reward rules are still being refined.
+- Random Chests can grant any Loot Item rarity. Legendary Chests may appear through seeded map generation, can be absent from a Run, and guarantee Legendary Loot Items. A gong reward is a Random Chest with improved odds.
+- Chest costs increase with the number already purchased in the Run. Legendary Chests cost more than Random Chests.
+- Either co-op player may purchase a Chest using shared Run Currency; pay once, grant each cat a separately rolled Loot Item.
+- Every Loot Item has an intrinsic rarity and its own stacking rule. Repeated items can accumulate; there is no global loot-slot limit.
+- The detailed spawn rates, cost curve, Luck interaction, eligibility of capped stacks, and balance targets are still being refined.

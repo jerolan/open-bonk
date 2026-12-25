@@ -115,10 +115,12 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
     expect(refused.currency).toBe(refused.kills);
     await expect.poll(async () => {
       const s = await play();
-      // Keep the jump demo clear of the XP pause just after the 75th defeat.
+      // Keep the jump demo clear of the opening XP pauses.
       return s.screen === 'playing' && s.run!.currency >= price && (!legendary || s.run!.level >= 5);
     }, { timeout: 85000, intervals: [100] }).toBe(true);
     await select();
+    const ready = new RegExp(`Buy .+\\s*·\\s*${price}$`);
+    await expect(page.locator('.offer:visible')).toHaveText(coop ? [ready, ready] : [ready]);
     await buy();
     await expect(page.locator('.toast.loot')).toHaveCount(coop ? 2 : 1);
     const bought = (await snapshot(page)).run!;

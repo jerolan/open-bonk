@@ -72,13 +72,13 @@ An item that changes the properties of a **Character** or its **Weapon** without
 A transformed **Weapon** obtained by combining it with a compatible **Passive** or other qualifying upgrade; it changes how the attack behaves, not just its numbers.
 
 **Run Currency**:
-Spendable currency earned and used during a **Run**, lost when that Run ends. Distinct from **Experience** and **Sardines**.
+Spendable currency earned from enemy defeats during a **Run**, shared in **Local Co-op** and lost when that Run ends. Distinct from **Experience** and **Sardines**.
 
 **Chest**:
 An exploration reward that a player deliberately purchases with **Run Currency**. Approaching it does not open it or spend currency.
 
 **Loot Item**:
-An exploration reward that expands or transforms a character's **Build**, distinct from **Weapons** and **Passives** earned through **Level-up**.
+A randomized exploration reward acquired by opening a **Chest** that expands or transforms a character's **Build**, distinct from **Weapons** and **Passives** earned through **Level-up**.
 
 **Rarity**:
 A tier of a **Loot Item**: Common, Rare, Epic, or Legendary. Greater rarity represents more powerful or transformative loot. It is not a tier of **Weapons** or **Passives**.

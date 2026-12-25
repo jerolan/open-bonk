@@ -143,6 +143,7 @@ describe('chests', () => {
 
   it('preserves both reward streams when one cat cannot receive Legendary loot', () => {
     const comet = LOOT.find((item) => item.id === 'comet')!;
+    const original = comet.cap;
     try {
       comet.cap = 1;
       for (const seed of [4, 5, 6, 16, 329]) {
@@ -171,7 +172,8 @@ describe('chests', () => {
         expect(run.events).toEqual(control.events);
       }
     } finally {
-      delete comet.cap;
+      if (original === undefined) delete comet.cap;
+      else comet.cap = original;
     }
   });
 

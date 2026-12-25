@@ -73,10 +73,10 @@ export const LOOT: readonly LootItem[] = [
     apply(s, n) { s.dodgeCooldown *= 1 - 0.12 * n; },
   },
   { id: 'drum', name: 'Paw Drum', rarity: 'Epic', effect: 'Dodge blast: +28 damage/stack' },
-  { id: 'hive', name: 'Buzz Box', rarity: 'Epic', effect: 'Every 3rd attack: +2 seekers/stack', cap: 3 },
-  { id: 'frost', name: 'Frost Bib', rarity: 'Epic', effect: 'Hurt: slow nearby foes 0.5s/stack', cap: 3 },
+  { id: 'hive', name: 'Buzz Box', rarity: 'Epic', effect: 'Each Weapon: +2 seekers/stack every 3rd use', cap: 3 },
+  { id: 'frost', name: 'Frost Bib', rarity: 'Epic', effect: 'Survive hit: slow nearby non-bosses 0.5s/stack', cap: 3 },
   { id: 'halo', name: 'Yarn Halo', rarity: 'Legendary', effect: 'Dodge: 4 orbiters, +1 per extra stack', cap: 3 },
-  { id: 'comet', name: 'Star Tail', rarity: 'Legendary', effect: 'Every 2nd attack: blast +38 dmg/stack' },
+  { id: 'comet', name: 'Star Tail', rarity: 'Legendary', effect: 'Each Weapon: blast +38 dmg/stack every 2nd use' },
   { id: 'quill', name: 'Sky Quill', rarity: 'Legendary', effect: 'Each jump: +8 piercing quills/stack', cap: 3 },
 ];
 

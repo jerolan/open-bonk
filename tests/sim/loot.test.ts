@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { deriveStats } from '../../src/sim/upgrades.ts';
-import type { Loot } from '../../src/sim/loot.ts';
+import { LOOT, type Loot } from '../../src/sim/loot.ts';
 import { act, advance, newRun } from './helpers.ts';
 
 function equipped(loot: Loot) {
@@ -144,4 +144,25 @@ it('Buzz Box adds two seekers per stack and Star Tail adds damage to one blast',
     expect(run.events.filter((e) => e.type === 'hit' && e.amount === 38 * n)).toHaveLength(1);
     expect(run.shots.filter((s) => s.motion.kind === 'seek')).toHaveLength(2 * n);
   }
+});
+
+it('Star Tail follows a second long-range Amulet attack', () => {
+  const run = newRun(1, 'cabesita');
+  run.enemies.length = 0;
+  const [p] = run.players;
+  p.loot.comet = 1;
+  run.give(p, 'paws');
+  run.give(p, 'paws');
+  const bear = run.spawnEnemy('bear', 16, 0);
+  for (let i = 0; i < 2; i++) {
+    p.weapons[0].cooldown = 0;
+    run.step([]);
+  }
+  expect(run.events.filter(e => e.type === 'blast' && e.source === 'meteors')).toHaveLength(1);
+  expect(bear.hp).toBeLessThan(bear.maxHp);
+});
+
+it('describes the per-Weapon counters and the limits on Frost Bib', () => {
+  for (const id of ['hive', 'comet']) expect(LOOT.find(item => item.id === id)!.effect).toMatch(/weapon/i);
+  expect(LOOT.find(item => item.id === 'frost')!.effect).toMatch(/survive.*non-boss/i);
 });

@@ -126,8 +126,8 @@ export function useWeapon(run: Run, p: Player, w: WeaponState): void {
     }
   }
   if (comet && w.uses % 2 === 0) {
-    const target = run.nearestEnemy(p.x, p.z, 14);
-    if (target) run.blast(p, 'meteors', target.x, target.z, 3.8 * p.stats.area, COMET_DAMAGE * comet, 9);
+    const target = run.nearestEnemy(p.x, p.z, 14 * p.stats.area) ?? p;
+    run.blast(p, 'meteors', target.x, target.z, 3.8 * p.stats.area, COMET_DAMAGE * comet, 9);
   }
   const rest = (w.evolution ? EVOLUTIONS[w.evolution] : WEAPONS[w.id]).cooldown * p.stats.cooldown;
   const copycat = passiveLevel(p, 'copycat');

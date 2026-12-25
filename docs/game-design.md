@@ -66,4 +66,7 @@ Dec 24, 2026: native touch in the mobile browser is the next priority after the 
 - Chest costs increase with the number already purchased in the Run. Legendary Chests cost more than Random Chests.
 - Either co-op player may purchase a Chest using shared Run Currency; pay once, grant each cat a separately rolled Loot Item.
 - Every Loot Item has an intrinsic rarity and its own stacking rule. Repeated items can accumulate; there is no global loot-slot limit.
-- The detailed spawn rates, cost curve, Luck interaction, eligibility of capped stacks, and balance targets are still being refined.
+- Each cat's Luck affects its own rarity roll; the identity of the player who purchases the Chest does not affect the other cat's odds. Legendary Chest placement and appearance depend on seeded map generation, not Luck.
+- Target an affordable first Chest around minutes 1–2 of a normal Run, while making it difficult to purchase every Chest. Tune spawn rates, prices, currency income and rarity probabilities through simulations and playtesting rather than freezing final constants before testing.
+- Common Loot Items provide useful stat improvements; Epic and Legendary Loot Items should create memorable effects, new attack behavior or synergies, not merely larger stat bonuses.
+- Exclude Loot Items whose stacking limit has been reached from reward eligibility. Players must not pay for an unusable reward; Legendary Chests never downgrade their guaranteed rarity.

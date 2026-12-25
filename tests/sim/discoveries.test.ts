@@ -387,6 +387,28 @@ describe('chests', () => {
     expect(run.players[1].loot).toEqual({ coil: 1 });
   });
 
+  it('requires a fresh press at the higher price even with enough for both Chests', () => {
+    function buys(together: boolean) {
+      const run = newRun(124, 'taiga', 'kobe');
+      calm(run);
+      const [a, b] = run.discoveries.list.filter((d) => d.chest);
+      const [first, second] = run.players;
+      putAt(first, a);
+      putAt(second, b);
+      run.currency = 1000;
+      const price = run.discoveries.offer(first)!.price;
+      run.step([buy, together ? buy : act()]);
+      expect([a.done, b.done, run.currency, run.purchases]).toEqual([true, false, 1000 - price, 1]);
+      const next = run.discoveries.offer(second)!;
+      expect(next.price).toBeGreaterThan(price);
+      run.step([]);
+      run.step([act(), buy]);
+      expect([b.done, run.currency, run.purchases]).toEqual([true, 1000 - price - next.price, 2]);
+      return run.events.filter((e) => e.type === 'reward');
+    }
+    expect(buys(true)).toEqual(buys(false));
+  });
+
   it('uses seat order when only one of two different Chests is affordable', () => {
     const run = newRun(124, 'taiga', 'kobe');
     calm(run);

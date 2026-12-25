@@ -114,7 +114,11 @@ export class Run {
   step(inputs: readonly PlayerInput[]): void {
     if (this.phase !== 'active') return;
     // Resolve in seat order against the shared balance before movement or combat.
-    for (const p of this.players) if (inputs[p.id]?.buy) this.discoveries.buy(p);
+    const quotedAt = this.purchases;
+    for (const p of this.players) {
+      if (inputs[p.id]?.buy) this.discoveries.buy(p);
+      if (this.purchases !== quotedAt) break; // Every other quote just expired.
+    }
     this.time += STEP;
     this.waves.update();
     this.grid.rebuild(this.enemies);

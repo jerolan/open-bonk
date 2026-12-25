@@ -333,3 +333,43 @@ test('either player ends the Run for both, but never another Run', () => {
   d.talk();
   expect([d.host.over, d.host.playing]).toEqual([true, false]);
 });
+
+test('a revival and the end of the Run are decided by the Host and seen by both', () => {
+  const d = devices();
+  d.frame(5);
+  const [a, b] = d.host.run.players;
+  Object.assign(b, { downed: true, hp: 0, downs: 1, x: a.x + 1, z: a.z });
+  // Whatever a Downed player presses, it moves nobody.
+  Object.assign(d.wants.guest, { moveX: 1, dodge: true, jump: true });
+  const { x } = b;
+  d.frame(60);
+  expect(d.guest.run.players[GUEST]).toMatchObject({ downed: true });
+  expect(d.guest.run.players[GUEST].revival).toBeGreaterThan(0.2);
+  expect(b.x).toBeCloseTo(x);
+  d.frame(150);
+  expect(d.guest.run.players[GUEST].downed).toBe(false);
+  for (const p of [a, b]) Object.assign(p, { downed: true, hp: 0, downs: 1 });
+  d.frame(5);
+  expect([d.host.run.phase, d.guest.run.phase]).toEqual(['defeat', 'defeat']);
+});
+
+test('the boss and its attacks look the same to both, and beating it wins for both', () => {
+  const d = devices();
+  const boss = d.host.run.spawnEnemy('vacuum', 9, 0);
+  const seen = new Set<string>();
+  for (let i = 0; i < 60 * 12; i++) {
+    for (const p of d.host.run.players) p.hp = p.stats.maxHp;
+    d.frame();
+    if (d.host.run.phase === 'levelup') for (const side of [d.host, d.guest]) side.choose(0);
+    const theirs = d.guest.run.boss!;
+    expect(theirs.maxHp).toBeCloseTo(boss.maxHp, 0);
+    expect(Math.hypot(theirs.x - boss.x, theirs.z - boss.z)).toBeLessThan(2);
+    seen.add(theirs.act);
+  }
+  expect(seen.size).toBeGreaterThan(2);
+  expect(d.guest.run.modifiers).toEqual(['espresso']);
+  d.host.run.hurtEnemy(boss, 1e9, d.host.run.players[HOST], 1, 0, 0);
+  d.frame(5);
+  expect([d.host.run.phase, d.guest.run.phase]).toEqual(['victory', 'victory']);
+  expect(d.guest.run.waves.bossesBeaten).toBe(1);
+});

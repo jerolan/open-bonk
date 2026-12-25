@@ -1,11 +1,10 @@
 import { expect } from 'vitest';
 import { Run } from '../../src/sim/run.ts';
-import { IDLE, type CharacterId, type PlayerInput, type UpgradeId } from '../../src/sim/types.ts';
+import { IDLE, type PlayerInput, type UpgradeId } from '../../src/sim/types.ts';
 
 export const act = (input: Partial<PlayerInput> = {}): PlayerInput => ({ ...IDLE, ...input });
 
-export const newRun = (seed = 1, ...characters: CharacterId[]) =>
-  new Run({ seed, players: (characters.length ? characters : (['taiga'] as const)).map((character) => ({ character })) });
+export { newRun } from './new-run.ts';
 
 /** Takes the first offered Upgrade for everyone, like a hasty player. */
 export function pickAny(run: Run): void {

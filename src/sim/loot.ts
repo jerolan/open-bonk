@@ -2,10 +2,15 @@ import type { Rng } from './rng.ts';
 import type { Player, Stats } from './types.ts';
 
 export const CURRENCY_PER_DEFEAT = 1;
-export const FIRST_CHEST_PRICE = 50;
+export const FIRST_CHEST_PRICE = 70;
 export const LEGENDARY_CHEST_CHANCE = 0.025;
 export const LEGENDARY_PREMIUM = 25;
 export const PRICE_STEP = 35;
+export const PRICE_ACCELERATION = 24;
+
+export function chestPrice(bought: number, legendary: boolean): number {
+  return FIRST_CHEST_PRICE + PRICE_STEP * bought + PRICE_ACCELERATION * bought ** 2 + (legendary ? LEGENDARY_PREMIUM : 0);
+}
 
 export const TIERS = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
 type Rarity = typeof TIERS[number];

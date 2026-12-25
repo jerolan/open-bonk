@@ -1,0 +1,116 @@
+import { newRun } from './new-run.ts';
+import type { Run } from '../../src/sim/run.ts';
+import { IDLE, type CharacterId, type Player, type PlayerInput } from '../../src/sim/types.ts';
+import { FIRST_CHEST_PRICE, chestPrice } from '../../src/sim/loot.ts';
+
+export type Policy = 'none' | 'idle' | 'strategic' | 'greedy';
+const priority = [
+  'fortune', 'meteors', 'tornado', 'catnip', 'post', 'tuna', 'amulet', 'bell', 'paws', 'slam', 'claws',
+  'springs', 'zoomies', 'yarn', 'jabs', 'hairball', 'whiskers', 'copycat', 'hiss', 'snack', 'boo', 'shiny',
+];
+export type Action = PlayerInput[] | number[];
+
+function steerCat(run: Run, p: Player, tick: number, policy: Policy, reachable: Set<number>, seen: Set<number>): PlayerInput {
+  if (p.downed) return IDLE;
+  const distance = (d: { x: number; z: number }) => Math.hypot(d.x - p.x, d.z - p.z);
+  const nearby = run.discoveries.list.filter(d => !d.done && d.chest && distance(d) <= 38).sort((a, b) => distance(a) - distance(b));
+  for (const d of nearby) {
+    reachable.add(d.id);
+    if (d.chest!.name === 'Legendary Chest') seen.add(d.id);
+  }
+  if (policy === 'idle') return IDLE;
+
+  const price = chestPrice(run.purchases, false);
+  const crown = nearby.find(d => d.chest!.name === 'Legendary Chest');
+  const save = policy === 'strategic' && crown && distance(crown) < 26;
+  const target = policy === 'none' ? undefined : save ? crown : nearby.find(d =>
+    distance(d) <= (policy === 'greedy' ? 38 : 30) && run.currency >= chestPrice(run.purchases, d.chest!.name === 'Legendary Chest'));
+
+  const ally = run.players.find(other => other.downed);
+  const a = Math.atan2(p.z, p.x) + 0.42;
+  const radius = run.time < 130 ? 4 : 9 + 2 * Math.sin(run.time / 9);
+  // Scout for another beam once the next Chest is affordable.
+  const scout = policy !== 'none' && run.currency >= price && !save;
+  const route = scout ? run.world.landmarks[1 + Math.floor(run.time / 15) % (run.world.landmarks.length - 1)] :
+    { x: radius * Math.cos(a), z: radius * Math.sin(a) };
+  const goal = ally ?? (target && (!save || run.currency >= chestPrice(run.purchases, true)) ? target : route);
+
+  const length = Math.max(1, distance(goal));
+  const heading = Math.atan2(goal.z - p.z, goal.x - p.x);
+  const blocked = (angle: number) => run.world.obstacles.some(o =>
+    (o.x - p.x - 1.6 * Math.cos(angle)) ** 2 + (o.z - p.z - 1.6 * Math.sin(angle)) ** 2 < (o.radius + 0.6) ** 2);
+  const steer = (target || scout) && blocked(heading) ? heading + (blocked(heading + 1) ? -1.2 : 1) : heading;
+  const danger = run.enemies.some(e => distance(e) < 3);
+  return {
+    moveX: steer === heading ? (goal.x - p.x) / length : Math.cos(steer),
+    moveZ: steer === heading ? (goal.z - p.z) / length : Math.sin(steer),
+    dodge: !ally && danger && p.dodgeCooldown <= 0,
+    jump: p.grounded && tick % 96 === 0,
+    buy: !!target && distance(target) <= 2 && !run.discoveries.offer(p)?.reason,
+  };
+}
+
+export function play(seed: number, cats: CharacterId[], policy: Policy, limit = Infinity) {
+  return drive(newRun(seed, ...cats), policy, limit);
+}
+
+export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: Action) => void) {
+  const { seed } = run;
+  const cats = run.players.map(p => p.character);
+  const reachable = new Set<number>();
+  const seen = new Set<number>();
+  const rewards: { source: string; luck: number; tier: string; time: number }[] = [];
+  const minutes: { income: number; damage: number; hurt: number; awake: number; balance: number; bought: number }[] = [];
+  let first: number | null = null;
+  let boughtAt: number | null = null;
+  let hurt = 0, spend = 0, legendary = 0, gongs = 0, packs = 0, awake = 0;
+  let lastKills = 0, lastDamage = 0, lastHurt = 0;
+  let inputs: PlayerInput[] = [];
+  const damage = () => Math.round(run.players.reduce((sum, p) => sum + p.damageDealt, 0));
+  for (let tick = 0; tick < limit * 60; tick++) {
+    if (run.phase === 'victory' && Number.isFinite(limit) && run.canContinue) run.continueEndless();
+    while (run.phase === 'levelup') {
+      const choices = run.offers.map(({ options }) => {
+        const ranks = options.map(o => priority.indexOf(o.id));
+        return ranks.indexOf(Math.min(...ranks));
+      });
+      record?.(choices);
+      choices.forEach((choice, i) => run.choose(i, choice));
+    }
+    if (run.phase !== 'active') break;
+    if (tick % 12 === 0) {
+      // Reconsider every 200 ms; orbit the meadow and peel off for nearby targets.
+      inputs = run.players.map(p => steerCat(run, p, tick, policy, reachable, seen));
+    } else if (tick % 12 === 1) {
+      inputs = inputs.map(({ moveX, moveZ }) => ({ ...IDLE, moveX, moveZ }));
+    }
+    record?.(inputs);
+    const buyer = inputs.findIndex(i => i.buy);
+    const quote = buyer < 0 ? undefined : run.discoveries.offer(run.players[buyer]);
+    run.step(inputs);
+    if (first === null && run.currency >= FIRST_CHEST_PRICE) first = Math.round(run.time);
+    if (quote?.chest.done) {
+      boughtAt ??= Math.round(run.time);
+      spend += quote.price;
+      if (quote.name === 'Legendary Chest') legendary++;
+    }
+    for (const e of run.events) {
+      if (e.type === 'hurt') hurt += e.amount;
+      if (e.type === 'discovery' && e.what === 'gong') gongs++;
+      if (e.type === 'discovery' && e.what === 'pack-beaten') packs++;
+      if (e.type === 'reward') rewards.push({ source: quote!.name, luck: run.players[e.player].stats.luck, tier: e.item.rarity, time: Math.round(run.time) });
+    }
+    run.events.length = 0;
+    if (tick % 60 === 59) awake += run.enemies.filter(e => !e.asleep).length;
+    if (tick % 3600 === 3599) {
+      minutes.push({ income: run.kills - lastKills, damage: damage() - lastDamage, hurt: Math.round(hurt - lastHurt), awake: Math.round(awake / 60), balance: run.currency, bought: run.purchases });
+      lastKills = run.kills;
+      lastDamage = damage();
+      lastHurt = hurt;
+      awake = 0;
+    }
+  }
+  return { seed, cats: cats.join('+'), policy, first, boughtAt, spend, bought: run.purchases, reachable: reachable.size, seen: seen.size, legendary, gongs, packs,
+    time: Math.round(run.time), phase: run.phase, boss: !!run.boss || run.waves.bossesBeaten > 0, won: run.waves.bossesBeaten, kills: run.kills, hurt: Math.round(hurt), damage: damage(),
+    evolutions: run.players.flatMap(p => p.weapons.filter(w => w.evolution)).length, loot: run.players.map(p => p.loot), rewards, minutes };
+}

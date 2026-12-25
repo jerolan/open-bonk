@@ -3,7 +3,7 @@ import { Rng } from './rng.ts';
 import { STEP, type Enemy, type Player } from './types.ts';
 import {
   eligibleLoot, rollLoot, GONG_ODDS, LEGENDARY_ODDS, RANDOM_ODDS,
-  FIRST_CHEST_PRICE, PRICE_STEP, LEGENDARY_PREMIUM, LEGENDARY_CHEST_CHANCE,
+  chestPrice, LEGENDARY_CHEST_CHANCE,
 } from './loot.ts';
 import { deriveStats } from './upgrades.ts';
 import type { Spot } from './world.ts';
@@ -156,7 +156,7 @@ export class Discoveries {
     if (!d?.chest) return;
     const { name, fromGong } = d.chest;
     const legendary = name === 'Legendary Chest';
-    const price = FIRST_CHEST_PRICE + PRICE_STEP * this.run.purchases + (legendary ? LEGENDARY_PREMIUM : 0);
+    const price = chestPrice(this.run.purchases, legendary);
     const odds = legendary ? LEGENDARY_ODDS : fromGong ? GONG_ODDS : RANDOM_ODDS;
     const pools = this.run.players.map((cat) => eligibleLoot(cat, odds));
     const reason = this.run.currency < price ? `Need ${price - this.run.currency} more` :

@@ -223,6 +223,7 @@ describe('chests', () => {
       d.chest = { name: 'Legendary Chest', fromGong: false };
       const legendary = price(d);
       expect(legendary).toBeGreaterThan(random);
+      if (i === 8) expect(random).toBeGreaterThan(1400); // At least a late co-op minute.
       expect(random).toBeGreaterThan(previous);
       expect(legendary).toBeGreaterThan(previousLegendary);
       previous = random;
@@ -385,6 +386,36 @@ describe('chests', () => {
     putAt(run.players[0], chest);
     run.step([buy]);
     expect(run.players[1].loot).toEqual({ coil: 1 });
+  });
+
+  it('keeps both next rewards through out-of-range, short, Downed and spent presses', () => {
+    const play = (press: boolean) => {
+      const run = newRun(5, 'taiga', 'kobe');
+      calm(run);
+      const [a, b] = run.discoveries.list.filter(d => d.chest);
+      const [first, second] = run.players;
+      const refuse = () => {
+        const before = [run.currency, run.purchases, a.done, b.done, ...run.players.map(p => ({ ...p.loot }))];
+        run.step(press ? [buy] : []);
+        expect([run.currency, run.purchases, a.done, b.done, first.loot, second.loot]).toEqual(before);
+      };
+      run.currency = 1000;
+      refuse();
+      putAt(first, a);
+      run.currency = run.discoveries.offer(first)!.price - 1;
+      refuse();
+      run.currency = 1000;
+      first.downed = true;
+      refuse();
+      first.downed = false;
+      run.step([buy]);
+      refuse();
+      putAt(second, b);
+      run.step([act(), buy]);
+      expect(run.purchases).toBe(2);
+      return run.events.filter(e => e.type === 'reward');
+    };
+    expect(play(true)).toEqual(play(false));
   });
 
   it('requires a fresh press at the higher price even with enough for both Chests', () => {

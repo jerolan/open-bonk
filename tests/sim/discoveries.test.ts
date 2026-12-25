@@ -66,6 +66,31 @@ function walkTo(run: Run, d: Discovery): void {
 }
 
 describe('a seeded Run', () => {
+  it('seeds opening and later Legendary Chests independently of cats and Luck', () => {
+    function discoveries(run: Run) {
+      const { list } = run.discoveries;
+      expect(list[0].chest?.name).toBe('Random Chest');
+      const all = [...list];
+      if (run.players.length === 2) run.players[0].stats.luck = 10;
+      for (let time = 40; time <= 1200; time += 40) {
+        list.length = 0;
+        run.time = time;
+        run.discoveries.update();
+        all.push(...list);
+      }
+      return all.map(({ x, z, chest }) => [x, z, chest?.name]);
+    }
+    const first = new Set<string>();
+    for (let seed = 1; seed <= 64; seed++) {
+      const solo = discoveries(newRun(seed));
+      expect(discoveries(newRun(seed, 'cabesita', 'kobe'))).toEqual(solo);
+      const at = solo.findIndex(([, , name]) => name === 'Legendary Chest');
+      first.add(at < 0 ? 'none' : at < 15 ? 'opening' : 'later');
+    }
+    expect(first).toEqual(new Set(['none', 'opening', 'later']));
+    expect(layout(newRun(7)).discoveries.at(-1)).toEqual(['chest', 90.52143809199333, -17.714634992182255]);
+  });
+
   it('repeats its layout from the same seed and changes it with another', () => {
     expect(layout(newRun(7))).toEqual(layout(newRun(7)));
     expect(layout(newRun(7)).discoveries).not.toEqual(layout(newRun(8)).discoveries);
@@ -116,12 +141,105 @@ describe('a seeded Run', () => {
 describe('chests', () => {
   const buy = act({ buy: true });
 
+  it('preserves both reward streams when one cat cannot receive Legendary loot', () => {
+    const comet = LOOT.find((item) => item.id === 'comet')!;
+    try {
+      comet.cap = 1;
+      for (const seed of [4, 5, 6, 16, 329]) {
+        const run = newRun(seed, 'taiga', 'kobe');
+        const control = newRun(seed, 'taiga', 'kobe');
+        for (const r of [run, control]) {
+          calm(r);
+          const d = r.discoveries.list.find((d) => d.chest?.name === 'Legendary Chest')!;
+          putAt(r.players[0], d);
+          r.currency = 1000;
+          r.players[1].loot = { halo: 3, comet: 1 };
+        }
+        const offer = run.discoveries.offer(run.players[0])!;
+        expect(offer.reason).toBe('No eligible Legendary loot');
+        run.step([buy]);
+        control.step([]);
+        expect([run.currency, run.purchases, offer.chest.done]).toEqual([1000, 0, false]);
+        expect(run.players).toEqual(control.players);
+        for (const r of [run, control]) {
+          r.players[1].loot = {};
+          r.step([buy]);
+          putAt(r.players[0], r.discoveries.list[0]);
+          r.step([buy]);
+          expect(r.purchases).toBe(2);
+        }
+        expect(run.events).toEqual(control.events);
+      }
+    } finally {
+      delete comet.cap;
+    }
+  });
+
+  it('guarantees Legendary loot to both cats regardless of Luck, caps or Downed status', () => {
+    const pairs = new Set<string>();
+    for (let seed = 1; seed <= 128; seed++) {
+      const run = newRun(seed, 'taiga', 'cabesita');
+      calm(run);
+      const d = find(run, 'chest');
+      d.chest = { name: 'Legendary Chest', fromGong: false };
+      const [a, b] = run.players;
+      putAt(a, d);
+      putAt(b, d, 1);
+      b.downed = seed % 2 === 0;
+      a.stats.luck = seed / 10;
+      if (b.downed) b.loot.halo = 3;
+      const { price } = run.discoveries.offer(a)!;
+      run.currency = price - 1;
+      run.step([buy, buy]);
+      expect([run.currency, run.purchases, d.done]).toEqual([price - 1, 0, false]);
+      run.currency = 1000;
+      run.step([buy, buy]);
+      const rewards = run.events.filter((e) => e.type === 'reward');
+      expect(rewards.map((e) => e.item.rarity)).toEqual(['Legendary', 'Legendary']);
+      if (seed % 2 === 0) expect(b.loot).toEqual({ halo: 3, comet: 1 });
+      else pairs.add(rewards.map((e) => e.item.id).join());
+      run.events.length = 0;
+      run.step([buy, buy]);
+      expect([run.currency, run.purchases, d.done]).toEqual([1000 - price, 1, true]);
+      expect(run.events.some((e) => e.type === 'reward')).toBe(false);
+    }
+    expect(pairs.size).toBe(4);
+  });
+
+  it('raises both prices after either purchase and always charges more for Legendary', () => {
+    const run = newRun(7);
+    calm(run);
+    const p = run.players[0];
+    const chests = run.discoveries.list.filter((d) => d.chest);
+    const price = (d: Discovery) => {
+      putAt(p, d);
+      return run.discoveries.offer(p)!.price;
+    };
+    run.currency = 10000;
+    let previous = 0, previousLegendary = 0;
+    for (const [i, d] of chests.entries()) {
+      d.chest = { name: 'Random Chest', fromGong: false };
+      const random = price(d);
+      d.chest = { name: 'Legendary Chest', fromGong: false };
+      const legendary = price(d);
+      expect(legendary).toBeGreaterThan(random);
+      expect(random).toBeGreaterThan(previous);
+      expect(legendary).toBeGreaterThan(previousLegendary);
+      previous = random;
+      previousLegendary = legendary;
+      if (i % 2) d.chest = { name: 'Random Chest', fromGong: false };
+      const before = run.currency;
+      run.step([buy]);
+      expect(run.currency).toBe(before - (i % 2 ? random : legendary));
+    }
+  });
+
   it('improves rarity with personal Luck and gong odds across matching seeds', () => {
     const tiers = ['Common', 'Rare', 'Epic', 'Legendary'];
     function roll(seed: number, lucky: boolean, gong: boolean) {
       const run = newRun(seed, lucky ? 'cabesita' : 'taiga');
       const chest = find(run, 'chest');
-      chest.fromGong = gong;
+      chest.chest = { name: 'Random Chest', fromGong: gong };
       putAt(run.players[0], chest);
       run.currency = 1000;
       run.step([buy]);
@@ -310,7 +428,7 @@ describe('events', () => {
     pack.slice(1).forEach((e) => run.hurtEnemy(e, 1e6, p, 0, 0, 0));
     expect(gong.kind).toBe('gong');
     run.hurtEnemy(pack[0], 1e6, p, 0, 0, 0);
-    expect([gong.kind, gong.fromGong, gong.done]).toEqual(['chest', true, false]);
+    expect([gong.kind, gong.chest?.fromGong, gong.done]).toEqual(['chest', true, false]);
     run.step([]);
     run.step([]);
     expect(gong.done).toBe(false);

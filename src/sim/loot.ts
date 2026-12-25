@@ -3,6 +3,8 @@ import type { Player, Stats } from './types.ts';
 
 export const CURRENCY_PER_DEFEAT = 1;
 export const FIRST_CHEST_PRICE = 50;
+export const LEGENDARY_CHEST_CHANCE = 0.025;
+export const LEGENDARY_PREMIUM = 25;
 export const PRICE_STEP = 35;
 
 export const TIERS = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
@@ -10,6 +12,7 @@ type Rarity = typeof TIERS[number];
 type Odds = Record<Rarity, number>;
 export const RANDOM_ODDS = { Common: 60, Rare: 26, Epic: 11, Legendary: 3 };
 export const GONG_ODDS = { Common: 30, Rare: 36, Epic: 25, Legendary: 9 };
+export const LEGENDARY_ODDS = { Common: 0, Rare: 0, Epic: 0, Legendary: 1 };
 export const LUCK_WEIGHT = 0.55;
 
 export const DRUM_DAMAGE = 28;

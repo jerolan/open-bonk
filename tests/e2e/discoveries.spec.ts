@@ -7,8 +7,8 @@ const A = 0;
 const Y = 3;
 
 // Steer on rendered frames so fast-forward cannot skip the Chest between polls.
-async function approach(page: Page, index: number) {
-  await page.evaluate((index) => new Promise<void>((resolve) => {
+async function approach(page: Page, index: number, reach = 1) {
+  await page.evaluate(({ index, reach }) => new Promise<void>((resolve) => {
     const { openBonk, fakePads } = window as unknown as {
       openBonk: { snapshot(): Snapshot };
       fakePads: { set(i: number, state: { axes?: number[] }): void };
@@ -21,14 +21,14 @@ async function approach(page: Page, index: number) {
         const distance = Math.hypot(target.x - p.x, target.z - p.z);
         const angle = Math.atan2(target.x - p.x, target.z - p.z) - s.views[i].yaw;
         const speed = Math.min(1, 0.2 + distance / 7);
-        if (distance > 1) arrived = false;
-        fakePads.set(i, distance <= 1 ? {} : { axes: [-speed * Math.sin(angle), -speed * Math.cos(angle), 0, 0] });
+        if (distance > reach) arrived = false;
+        fakePads.set(i, distance <= reach ? {} : { axes: [-speed * Math.sin(angle), -speed * Math.cos(angle), 0, 0] });
       });
       if (arrived) resolve();
       else requestAnimationFrame(steer);
     }
     steer();
-  }), index);
+  }), { index, reach });
 }
 
 async function bothBuy(page: Page) {
@@ -41,13 +41,14 @@ async function bothBuy(page: Page) {
 }
 
 test.use({ hasTouch: true });
-for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong']) {
+for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) {
   const gong = device === 'gong';
-  const index = gong ? 2 : 0;
-  const seed = gong ? 3 : device === 'pad' ? 12 : 11;
+  const legendary = device === 'legendary';
+  const index = legendary ? 1 : gong ? 2 : 0;
+  const seed = legendary ? 329 : gong ? 3 : device === 'pad' ? 12 : 11;
   test(`${device}: follow the finder, refuse, earn and buy a Chest (seed ${seed})`, async ({ page }) => {
     const errors = watchErrors(page);
-    const coop = device === 'coop';
+    const coop = legendary || device === 'coop';
     if (device === 'touch') await page.setViewportSize({ width: 640, height: 320 });
     await installPads(page);
     await page.goto(`?seed=${seed}&speed=4`);
@@ -64,6 +65,12 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong']) {
     } else await startSolo(page, 'Wallenna');
     await expect(page.locator('[data-finder]').first()).toContainText(/\d+ m/);
     await expect(page.locator('.thumb.buy')).toBeHidden();
+    if (legendary) {
+      await page.screenshot({ path: 'test-results/legendary-distance.png' });
+      await approach(page, index, 10);
+      await expect(page.locator('[data-finder]').first()).toContainText('Legendary Chest');
+      await page.screenshot({ path: 'test-results/legendary-finder.png' });
+    }
     await approach(page, index);
     const play = async () => {
       const s = await snapshot(page);
@@ -97,7 +104,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong']) {
     const buy = () => coop ? bothBuy(page) : device === 'keyboard' ? page.keyboard.press('f') :
       device === 'touch' ? page.locator('.thumb.buy').tap() : tap(page, 0, Y);
     await select();
-    await expect(prompt).toContainText(gong ? /Random Chest \(better odds\) ·\s+\d+ — Need/ : /Random Chest · \d+ — Need/);
+    await expect(prompt).toContainText(legendary ? /Legendary Chest ·\s+\d+ — Need/ : gong ? /Random Chest \(better odds\) ·\s+\d+ — Need/ : /Random Chest · \d+ — Need/);
     const price = Number((await prompt.innerText()).match(/·\s+(\d+)/)![1]);
     await buy();
     await expect(prompt).toContainText('Need');
@@ -115,6 +122,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong']) {
     const bought = (await snapshot(page)).run!;
     for (const [i, p] of bought.players.entries()) {
       const item = LOOT.find((item) => p.loot[item.id] === 1)!;
+      if (legendary) expect(item.rarity).toBe('Legendary');
       const mark = { Common: '◇', Rare: '◆', Epic: '✦', Legendary: '★' }[item.rarity];
       const toast = page.locator('.toast.loot').nth(i);
       await expect(toast.locator('b')).toHaveText(`${mark} ${item.rarity} · ${item.name} ×1`);

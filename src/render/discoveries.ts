@@ -24,6 +24,16 @@ const PARTS = {
       .box(0.24, 0.5, 1.24, IRON, { at: [0.6, 0.22, 0.58] })
       .box(0.34, 0.4, 0.14, 0xffef9a, { at: [0, 0, 1.2] })
       .build(),
+  crown: () => {
+    const crown = new Sculpture().tube(1.12, 1, 0.42, 12, IRON).tube(1.14, 1.14, 0.14, 12, 0x972bed);
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      const x = Math.sin(a), z = Math.cos(a);
+      crown.tube(0, 0.51, 1, 4, 0xffec64, { at: [x, 0.65, z] })
+        .ball(0.16, 0xff66ee, { at: [x, 1.15, z] }, 0);
+    }
+    return crown.build();
+  },
   gong: () =>
     new Sculpture()
       .box(0.24, 2.9, 0.24, 0x8d3030, { at: [-1.25, 1.45, 0] })
@@ -66,7 +76,7 @@ export class DiscoveryRenderer {
     this.beams = add(
       new THREE.CylinderGeometry(0.35, 0.55, 26, 6, 1, true).translate(0, 13, 0),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide, fog: false }),
-      LIMIT,
+      LIMIT * 4,
     );
   }
 
@@ -85,7 +95,12 @@ export class DiscoveryRenderer {
         this.dummy.position.set(d.x - Math.sin(d.angle) * 0.58, d.y + 0.88 - sink, d.z - Math.cos(d.angle) * 0.58);
         this.dummy.rotation.set(-open * 1.9, d.angle, 0);
         this.put(this.meshes.lid, 0xffffff);
-        if (d.fromGong && !d.done) {
+        if (d.chest?.name === 'Legendary Chest' && !d.done) {
+          this.dummy.position.set(d.x, d.y + 2.1 + Math.sin(time * 2) * 0.15, d.z);
+          this.dummy.rotation.set(0, time, 0);
+          this.put(this.meshes.crown, 0xffffff);
+        }
+        if (d.chest?.fromGong && !d.done) {
           this.dummy.position.set(d.x, d.y + 1.65, d.z);
           this.dummy.rotation.set(0, time, 0);
           this.dummy.scale.setScalar(0.55);
@@ -111,7 +126,14 @@ export class DiscoveryRenderer {
       this.dummy.rotation.set(0, time * 0.5, 0);
       const width = 1 + Math.sin(time * 3 + d.id) * 0.15;
       this.dummy.scale.set(width, 1, width);
-      this.put(this.beams, BEAMS[d.kind]);
+      if (d.chest?.name === 'Legendary Chest') {
+        this.put(this.beams, 0xffdd54);
+        this.dummy.scale.set(width * 0.65, 1, width * 0.65);
+        for (let i = 0; i < 3; i++) {
+          this.dummy.rotation.set(0.22, time * 0.3 + i * Math.PI * 2 / 3, 0);
+          this.put(this.beams, 0xe484ff);
+        }
+      } else this.put(this.beams, BEAMS[d.kind]);
     }
     for (const mesh of all) {
       mesh.instanceMatrix.needsUpdate = true;

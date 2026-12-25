@@ -1,7 +1,10 @@
 import type { Run } from './run.ts';
 import { Rng } from './rng.ts';
 import { STEP, type Enemy, type Player } from './types.ts';
-import { eligibleLoot, GONG_ODDS, RANDOM_ODDS, rollLoot, FIRST_CHEST_PRICE, PRICE_STEP } from './loot.ts';
+import {
+  eligibleLoot, rollLoot, GONG_ODDS, LEGENDARY_ODDS, RANDOM_ODDS,
+  FIRST_CHEST_PRICE, PRICE_STEP, LEGENDARY_PREMIUM, LEGENDARY_CHEST_CHANCE,
+} from './loot.ts';
 import { deriveStats } from './upgrades.ts';
 import type { Spot } from './world.ts';
 
@@ -15,7 +18,7 @@ export interface Discovery {
   y: number;
   z: number;
   angle: number;
-  fromGong: boolean;
+  chest?: { name: 'Random Chest'; fromGong: boolean } | { name: 'Legendary Chest'; fromGong: false };
   /** 0..1 while somebody naps on a cushion. */
   progress: number;
   /** Pack members still standing after a gong was rung; -1 before that. */
@@ -45,6 +48,7 @@ const LINGER_SECONDS = 25;
 export class Discoveries {
   readonly list: Discovery[] = [];
   private readonly rng: Rng;
+  private readonly chestTypes: Rng;
   private readonly rewardRngs: Rng[];
   private nextId = 1;
   private nextArrival = ARRIVAL_SECONDS;
@@ -54,10 +58,11 @@ export class Discoveries {
     seed: number,
   ) {
     this.rng = Rng.stream(seed, 'discoveries');
+    this.chestTypes = Rng.stream(seed, 'chest-types');
     this.rewardRngs = run.players.map((_, i) => Rng.stream(seed, `rewards${i}`));
     OPENING.forEach((kind, i) => {
       // The first chest is always close enough to teach what the glow means.
-      const found = this.place(kind, i === 0 ? 32 : Infinity);
+      const found = this.place(kind, i === 0);
       if (found && i > 0 && kind === 'chest' && this.rng.chance(0.7)) this.postGuards(found);
     });
   }
@@ -82,7 +87,7 @@ export class Discoveries {
     const gong = e.pack ? this.list.find((d) => d.id === e.pack) : undefined;
     if (!gong || --gong.pack > 0) return;
     gong.kind = 'chest';
-    gong.fromGong = true;
+    gong.chest = { name: 'Random Chest', fromGong: true };
     gong.pack = -1;
     this.run.events.push({ type: 'discovery', what: 'pack-beaten', player: -1, x: gong.x, y: gong.y, z: gong.z });
   }
@@ -95,9 +100,9 @@ export class Discoveries {
     if (found?.kind === 'chest') this.postGuards(found);
   }
 
-  private place(kind: DiscoveryKind, within = Infinity): Discovery | undefined {
+  private place(kind: DiscoveryKind, teaching = false): Discovery | undefined {
     const free = (s: Spot) =>
-      Math.hypot(s.x, s.z) <= within &&
+      (!teaching || Math.hypot(s.x, s.z) <= 32) &&
       this.list.every((d) => Math.hypot(d.x - s.x, d.z - s.z) > 9) &&
       this.run.players.every((p) => Math.hypot(p.x - s.x, p.z - s.z) > 14);
     const spots = this.run.world.spots.filter(free);
@@ -110,7 +115,10 @@ export class Discoveries {
       y: this.run.world.height(x, z),
       z,
       angle: this.rng.range(0, Math.PI * 2),
-      fromGong: false,
+      chest: kind === 'chest' ? {
+        name: !teaching && this.chestTypes.chance(LEGENDARY_CHEST_CHANCE) ? 'Legendary Chest' : 'Random Chest',
+        fromGong: false,
+      } : undefined,
       progress: 0,
       pack: -1,
       done: false,
@@ -144,14 +152,16 @@ export class Discoveries {
 
   offer(p: Player) {
     if (this.run.players[p.id] !== p || p.downed || this.run.phase !== 'active') return;
-    const chest = this.list.find((d) => d.kind === 'chest' && !d.done && Math.hypot(p.x - d.x, p.z - d.z) <= TOUCH_RANGE);
-    if (!chest) return;
-    const price = FIRST_CHEST_PRICE + PRICE_STEP * this.run.purchases;
-    const odds = chest.fromGong ? GONG_ODDS : RANDOM_ODDS;
+    const d = this.list.find((d) => d.chest && !d.done && Math.hypot(p.x - d.x, p.z - d.z) <= TOUCH_RANGE);
+    if (!d?.chest) return;
+    const { name, fromGong } = d.chest;
+    const legendary = name === 'Legendary Chest';
+    const price = FIRST_CHEST_PRICE + PRICE_STEP * this.run.purchases + (legendary ? LEGENDARY_PREMIUM : 0);
+    const odds = legendary ? LEGENDARY_ODDS : fromGong ? GONG_ODDS : RANDOM_ODDS;
     const pools = this.run.players.map((cat) => eligibleLoot(cat, odds));
     const reason = this.run.currency < price ? `Need ${price - this.run.currency} more` :
-      pools.some((pool) => !pool.length) ? 'No eligible loot' : undefined;
-    return { chest, name: chest.fromGong ? GONG_REWARD_NAME : 'Random Chest', odds, price, pools, reason };
+      pools.some((pool) => !pool.length) ? (legendary ? 'No eligible Legendary loot' : 'No eligible loot') : undefined;
+    return { chest: d, name: fromGong ? GONG_REWARD_NAME : name, odds, price, pools, reason };
   }
 
   buy(p: Player): void {

@@ -145,7 +145,7 @@ export class Hud {
     }
     el.hidden = !best || p.downed;
     if (!best) return;
-    const name = { chest: best.fromGong ? GONG_REWARD_NAME : 'Chest', gong: 'Dinner gong', cushion: 'Nap cushion' }[best.kind];
+    const name = { chest: best.chest?.fromGong ? GONG_REWARD_NAME : best.chest?.name, gong: 'Dinner gong', cushion: 'Nap cushion' }[best.kind];
     let text = `${name} ${Math.round(distance)} m`;
     if (best.pack > 0) text = `Pack: ${best.pack} left`;
     else if (best.kind === 'cushion' && distance <= CUSHION_RADIUS) text = `Napping: ${Math.round(best.progress * 100)}%`;
@@ -231,7 +231,7 @@ export class Hud {
       if (offer) {
         panel.finder.hidden = true;
         const key = owners[i] === KEYBOARD ? 'F · ' : owners[i] === TOUCH ? '' : 'Y · ';
-        setText(panel.offer, `${key}Buy ${offer.name} ·${offer.chest.fromGong ? '\n' : ' '}${offer.price}${offer.reason ? ` — ${offer.reason}` : ''}`);
+        setText(panel.offer, `${key}Buy ${offer.name} ·${offer.name !== 'Random Chest' ? '\n' : ' '}${offer.price}${offer.reason ? ` — ${offer.reason}` : ''}`);
       } else this.pointToDiscovery(panel.finder, run, p, views[i].yaw);
       for (const el of [...panel.toasts.children] as HTMLElement[]) {
         // Reading time stops with the world.

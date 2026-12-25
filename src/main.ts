@@ -645,7 +645,7 @@ const diagnostics = {
       hazards: run.hazards.map(({ kind, x, z, radius, age, total }) => ({ kind, x, z, radius, left: total - age })),
       gems: run.gems.length,
       shots: run.shots.length,
-      discoveries: run.discoveries.list.map(({ id, kind, x, z, fromGong, progress, pack, done }) => ({ id, kind, x, z, fromGong, progress, pack, done })),
+      discoveries: run.discoveries.list.map(({ id, kind, x, z, chest, progress, pack, done }) => ({ id, kind, x, z, fromGong: !!chest?.fromGong, progress, pack, done })),
       players: run.players.map((p) => ({
         x: p.x,
         y: p.y,

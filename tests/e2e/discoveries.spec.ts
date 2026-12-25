@@ -156,7 +156,8 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       await page.setViewportSize({ width: 640, height: 320 });
       await expect(page.getByRole('alertdialog')).toBeHidden();
       await page.getByRole('button', { name: 'Resume' }).tap();
-      await until(page, s => s.screen === 'playing');
+      // XP still in flight can open a Level-up right after the pause.
+      await expect.poll(async () => (await play()).screen).toBe('playing');
       expect((await snapshot(page)).run!.purchases).toBe(0);
     }
     if (device === 'keyboard') {

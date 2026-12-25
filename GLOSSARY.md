@@ -36,10 +36,25 @@ A heavy, aggressive character who hits hard.
 A continuation of a successful **Run** after the final boss, with escalating challenges and no fixed ending.
 
 **Experience**:
-Progress earned during a **Run** toward earning **Upgrade** choices; shared between both players in **Local Co-op**.
+Progress earned during a **Run** toward earning **Upgrade** choices; shared between both players in **Co-op**.
+
+**Co-op**:
+Two players explore the same world in one **Run**, share **Experience** and **Run Currency**, and choose independent **Build** choices.
 
 **Local Co-op**:
-Two players explore the same world on the same device with split-screen views and shared **Experience**, while each chooses an independent **Build**.
+**Co-op** on one device with split-screen views.
+
+**Nearby Co-op**:
+**Co-op** between nearby players on separate devices, each with their own screen, camera, and controls.
+
+**Lobby**:
+A private pre-Run space for two **Nearby Co-op** players to choose a **Character** before the Host starts the **Run**.
+
+**Host**:
+The player who creates a **Lobby** and starts the **Run**.
+
+**Lobby Code**:
+A short shared identifier that lets the invited player join the **Lobby**.
 
 **Unlock**:
 A persistent reward that expands future character or item choices without granting cumulative permanent stat bonuses.
@@ -51,7 +66,7 @@ What a **Run** pays, won or lost, for the time survived and the bosses beaten, w
 An attack activated by the character or equipped item without manual attack input, letting players focus on movement and evasion.
 
 **Level-up**:
-A milestone in **Experience** that offers three randomized **Upgrade** choices. In **Local Co-op**, the world pauses until both players have made their independent choices.
+A milestone in **Experience** that offers three randomized **Upgrade** choices. In **Co-op**, the world pauses until both players have made their independent choices.
 
 **Downed**:
 A player unable to continue acting until their co-op partner revives them by approaching. A **Run** ends when all players are downed.
@@ -72,10 +87,10 @@ An item that changes the properties of a **Character** or its **Weapon** without
 A transformed **Weapon** obtained by combining it with a compatible **Passive** or other qualifying upgrade; it changes how the attack behaves, not just its numbers.
 
 **Run Currency**:
-Spendable currency earned from enemy defeats during a **Run**, shared in **Local Co-op** and lost when that Run ends. Distinct from **Experience** and **Sardines**.
+Spendable currency earned from enemy defeats during a **Run**, shared in **Co-op** and lost when that Run ends. Distinct from **Experience** and **Sardines**.
 
 **Chest**:
-An exploration reward that a player deliberately purchases with **Run Currency**. Approaching it does not open it or spend currency. A purchase spends the shared balance once and grants an independent reward to each player in **Local Co-op**.
+An exploration reward that a player deliberately purchases with **Run Currency**. Approaching it does not open it or spend currency. A purchase spends the shared balance once and grants an independent reward to each player in **Co-op**.
 
 **Loot Item**:
 A randomized exploration reward acquired by opening a **Chest** that expands or transforms a character's **Build**, distinct from **Weapons** and **Passives** earned through **Level-up**.
@@ -93,4 +108,4 @@ A rare **Chest** that guarantees a Legendary **Loot Item** to its recipients. A 
 An additional copy of the same **Loot Item** in a character's **Build**. How copies accumulate is defined by that Loot Item; loot does not consume a global slot limit.
 
 **Luck**:
-A character-specific attribute that improves the rarity odds of their own **Loot Item** rewards, independent of who purchases a **Chest** in **Local Co-op**. It does not determine whether a **Legendary Chest** appears in a **Run**.
+A character-specific attribute that improves the rarity odds of their own **Loot Item** rewards, independent of who purchases a **Chest** in **Co-op**. It does not determine whether a **Legendary Chest** appears in a **Run**.

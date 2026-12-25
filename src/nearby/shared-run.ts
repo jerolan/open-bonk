@@ -87,6 +87,20 @@ abstract class Shared {
     return !this.paused && !this.over && this.run.phase === 'active';
   }
 
+  /** There is nothing left to play, unless the Host goes on into Endless Mode. */
+  get finished(): boolean {
+    return this.run.phase === 'defeat' || this.run.phase === 'victory';
+  }
+
+  /** The connection broke. The Run stands still until the same two players are back and ready. */
+  detach(): void {
+    this.paused = true;
+    this.ready = [false, false];
+    this.heard = 0;
+    // The next connection may lead to a page that starts counting anew. Nothing old comes through it.
+    this.lastSeq = 0;
+  }
+
   /** Whether play goes on without a word from the other side. */
   silent(now: number): boolean {
     if (!this.playing) return false;
@@ -143,11 +157,16 @@ export class HostRun extends Shared {
   private order: { chest: number; price: number } | null = null;
   private lastShown = '';
 
-  /** Tells the Guest to start. */
+  /** Tells the Guest to start, or to go on after a new connection. */
   announce(): void {
     const { id: run, ...plan } = this.plan;
     this.wire.send({ t: 'run', run, ...plan });
     this.hold();
+  }
+
+  override detach(): void {
+    super.detach();
+    this.nextStretch();
   }
 
   interrupt(): void {
@@ -280,6 +299,12 @@ export class GuestRun extends Shared {
   private presses = { jumps: 0, dodges: 0 };
   /** An Upgrade the Host has not confirmed yet. */
   private picked: { level: number; index: number } | null = null;
+
+  override detach(): void {
+    super.detach();
+    // If the Host never heard of it, the choice is open again.
+    this.picked = null;
+  }
 
   interrupt(): void {
     this.paused = true;

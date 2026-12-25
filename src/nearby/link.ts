@@ -1,7 +1,10 @@
 import { decodePairing, encodePairing, NONCE_BYTES, PairingError, sameNonce, sdpLine, type PairingCode } from './pairing.ts';
 
 /** Why a connection is over. */
-export type LinkEnd = 'unsupported' | 'no_address' | 'setup_failed' | 'no_route' | 'expired' | 'left' | 'peer_left' | 'lost';
+export type LinkEnd = 'unsupported' | 'no_address' | 'setup_failed' | 'no_route' | 'expired' | 'left' | 'peer_left' | 'lost' | 'refused';
+
+/** Why this side hangs up: for good, to pair again, or because it is the wrong partner. */
+export type Goodbye = 'left' | 'lost' | 'refused';
 
 /**
  * `preparing` makes the code, `waiting` shows it, `connecting` looks for a route, `open`
@@ -103,8 +106,8 @@ export class PeerLink {
   }
 
   /** Says goodbye and ends. */
-  leave(): void {
-    this.send({ t: 'bye' });
+  leave(why: Goodbye = 'left'): void {
+    this.send({ t: 'bye', why });
     this.finish('left');
   }
 
@@ -183,7 +186,7 @@ export class PeerLink {
       const trip = this.heard - Number(m.at);
       if (trip >= 0) this.trips.push(trip);
       if (this.trips.length > 60) this.trips.shift();
-    } else if (m.t === 'bye') this.finish('peer_left');
+    } else if (m.t === 'bye') this.finish(m.why === 'lost' || m.why === 'refused' ? m.why : 'peer_left');
     else this.events.message(m);
   }
 

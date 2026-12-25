@@ -461,3 +461,96 @@ test('an order the shared rules refuse takes nothing', () => {
   expect(d.host.playing).toBe(true);
   expect(d.state()).toEqual({ ...before, currency: 1000 });
 });
+
+/** The connection breaks: what was on its way is gone, and both devices notice. */
+const cut = (d: ReturnType<typeof devices>) => {
+  for (const pipe of [d.reliable, d.loose]) pipe.toHost.length = pipe.toGuest.length = 0;
+  d.host.detach();
+  d.guest.detach();
+};
+const goOn = (d: ReturnType<typeof devices>) => {
+  d.host.announce();
+  d.talk();
+  d.guest.setReady(true);
+  d.host.setReady(true);
+  d.frame(2);
+};
+
+test('a broken connection stops the Run, and the same two go on where it stood', () => {
+  const d = devices();
+  d.wants.guest.moveX = 1;
+  d.wants.guest.jump = true;
+  d.frame(30);
+  // Old intent that somehow survives the break.
+  const old = writeInput({ run: PLAN.id, seq: 9000, stretch: d.guest.stretch, news: 0, moveX: 1, moveZ: 0, jumps: 9, dodges: 9 });
+  cut(d);
+  const { time } = d.host.run;
+  const [, hurt] = d.host.run.players.map((p) => ({ x: p.x, hp: p.hp }));
+  d.frame(300, false);
+  expect(d.host.run.time).toBe(time);
+  expect([d.host.playing, d.guest.playing]).toEqual([false, false]);
+  for (const pipe of [d.reliable, d.loose]) pipe.toHost.length = pipe.toGuest.length = 0;
+
+  d.wants.guest.moveX = 0;
+  d.host.announce();
+  d.host.setReady(true);
+  d.frame(5);
+  expect(d.host.run.time).toBe(time);
+  d.host.update(old.slice().buffer, d.now());
+  d.guest.setReady(true);
+  d.frame(10);
+  expect([d.host.playing, d.guest.playing]).toEqual([true, true]);
+  expect(d.host.run.time).toBeGreaterThan(time);
+  expect(d.host.run.players[GUEST].x).toBeCloseTo(hurt.x, 0);
+  expect(d.host.run.players[GUEST].hp).toBe(hurt.hp);
+});
+
+test('a Level-up survives a broken connection, and a choice the Host never got is open again', () => {
+  const d = devices();
+  toLevelUp(d);
+  const { level } = d.host.run;
+  const before = structuredClone(d.host.run.offers);
+  d.guest.choose(1);
+  d.host.choose(0);
+  cut(d);
+  goOn(d);
+  d.frame(20);
+  expect([d.host.run.phase, d.guest.run.phase]).toEqual(['levelup', 'levelup']);
+  expect(d.guest.run.offers.map((o) => o.picked)).toEqual([0, -1]);
+  expect(d.guest.run.offers[GUEST].options).toEqual(before[GUEST].options);
+  expect(d.guest.choose(2)).toBe(true);
+  d.frame(5);
+  expect([d.host.run.phase, d.host.run.level]).toEqual(['active', level]);
+  expect(d.host.playing).toBe(true);
+});
+
+test('a Guest whose page was reloaded sees the same Run, Build and cat', () => {
+  const d = devices();
+  toLevelUp(d);
+  d.host.choose(0);
+  d.guest.choose(0);
+  d.frame(60);
+  cut(d);
+  const wire: Wire = { open: true, backlog: 0, send: (m) => void d.reliable.toHost.push(m), sendUpdate: (x) => void d.loose.toHost.push(x.slice().buffer) };
+  const back = new GuestRun(parsePlan(JSON.parse(JSON.stringify({ ...PLAN, run: PLAN.id })) as Record<string, unknown>)!, wire);
+  back.paused = true;
+  d.host.announce();
+  for (const m of d.reliable.toGuest.splice(0)) back.read(m);
+  d.host.tick(d.now() + 1000);
+  for (const data of d.loose.toGuest.splice(0)) back.update(data, d.now() + 1000);
+  const build = (run: Run) => run.players.map(({ character, weapons, passives, loot, stats }) => ({ character, weapons: weapons.map(({ id, level }) => [id, level]), passives, loot, stats }));
+  expect(build(back.run)).toEqual(build(d.host.run));
+  expect(back.run).toMatchObject({ time: d.host.run.time, level: 2, phase: 'active' });
+  back.setReady(true);
+  d.host.setReady(true);
+  for (const m of d.reliable.toHost.splice(0)) d.host.read(m);
+  for (const m of d.reliable.toGuest.splice(0)) back.read(m);
+  expect([d.host.playing, back.playing]).toEqual([true, true]);
+  // It counts its messages from one again, and is still heard.
+  const push = new PlayInput();
+  push.moveX = 1;
+  back.tick(d.now() + 1100, push);
+  d.see();
+  d.host.prepare(d.partner, d.now());
+  expect(d.partner.moveX).toBe(1);
+});

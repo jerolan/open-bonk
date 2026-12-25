@@ -410,8 +410,17 @@ let adjusting = false;
 
 /** Either device can change what both show, so the screen follows the shared Run and not the other way around. */
 function followShared(shared: SharedRun): void {
-  const { run: active, seat } = shared;
-  const finished = active.phase === 'defeat' || active.phase === 'victory';
+  const { run: active, seat, finished } = shared;
+  if (nearby.mending) {
+    if (followed === 'mending') return;
+    followed = 'mending';
+    adjusting = false;
+    enter('paused');
+    // Leaving would give up the Run, so that takes the button.
+    goBack = () => {};
+    keyboard.releasePointer();
+    return nearby.showMending();
+  }
   // Whoever is still reading the result leaves in their own time.
   const over = shared.over || !nearby.connected;
   if (over && !finished) return leaveShared();
@@ -421,9 +430,10 @@ function followShared(shared: SharedRun): void {
   if (shared.paused && adjusting) return;
   adjusting = false;
   if (next !== followed) {
+    const mended = followed === 'mending';
     followed = next;
     if (finished) showSharedResult(shared);
-    else if (shared.paused) showSharedPause(shared);
+    else if (shared.paused) showSharedPause(shared, mended || screen !== 'paused');
     else resume();
     picks = active.offers.map((o) => o.picked);
   }
@@ -445,8 +455,7 @@ function leaveShared(): void {
   nearby.leaveRun();
 }
 
-function showSharedPause(shared: SharedRun): void {
-  const fresh = screen !== 'paused';
+function showSharedPause(shared: SharedRun, fresh = false): void {
   const focus = fresh ? 'ready' : (document.activeElement as HTMLElement | null)?.dataset.action;
   enter('paused');
   keyboard.releasePointer();
@@ -460,7 +469,10 @@ function showSharedPause(shared: SharedRun): void {
     (action) => {
       if (action === 'ready') answer();
       if (action === 'quit') shared.quit();
+      if (action === 'repair') nearby.repair();
       if (action === 'settings') {
+        // Nobody is ready while they are reading something else.
+        if (shared.ready[shared.seat]) shared.setReady(false);
         adjusting = true;
         showSettings(() => {
           adjusting = false;
@@ -875,7 +887,8 @@ showTitle();
 /** An invite that was opened as a link. It never interrupts a Run or a Lobby. */
 function followInvite(): void {
   const invite = takeInvite();
-  if (invite && !run && !nearby.connected) showNearby(invite);
+  if (invite && nearby.mending) nearby.takeInvite(invite);
+  else if (invite && !run && !nearby.connected) showNearby(invite);
 }
 window.addEventListener('hashchange', followInvite);
 followInvite();

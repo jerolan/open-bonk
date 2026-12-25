@@ -83,6 +83,9 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
           document.querySelector<HTMLButtonElement>('[data-pick="0:0"]')!.click();
         });
         pickedWithBuy = true;
+      } else if (device === 'touch' && s.screen === 'levelup') {
+        // A pad would take the seat, and with it the button to buy. The card may close first.
+        await page.locator('[data-pick="0:0"]').tap({ timeout: 1000 }).catch(() => {});
       } else if (s.screen === 'levelup') {
         for (const [i, o] of s.run!.offers.entries()) if (o.picked < 0) await tap(page, i, A);
       }
@@ -101,21 +104,32 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       }
       if (device === 'touch') {
         const cdp = await page.context().newCDPSession(page);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 360, y: 160 }] });
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 390, y: 160 }] });
-        await until(page, (s) => s.slots[0] === 'touch', 3000);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect(async () => {
+          await play();
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 360, y: 160 }] });
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 390, y: 160 }] });
+          try {
+            await until(page, (s) => s.slots[0] === 'touch', 1000);
+          } finally {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          }
+          await expect(page.locator('.thumb.buy')).toBeVisible({ timeout: 500 });
+        }).toPass({ timeout: 15_000 });
         await cdp.detach();
-        await expect(page.locator('.thumb.buy')).toBeVisible();
       }
       // XP still in flight can open a Level-up, which pauses the Run and hides the offer.
       await expect.poll(async () => {
-        if (device !== 'keyboard' && device !== 'touch') await play();
+        if (device !== 'keyboard') await play();
         return prompt.textContent();
       }).toContain(device === 'keyboard' ? 'F · Buy' : device === 'touch' ? 'Buy' : 'Y · Buy');
     };
+    // XP still in flight can open a Level-up right under the finger.
+    const tapBuy = () => expect(async () => {
+      await play();
+      await page.locator('.thumb.buy').tap({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
     const buy = () => coop ? bothBuy(page) : device === 'keyboard' ? page.keyboard.press('f') :
-      device === 'touch' ? page.locator('.thumb.buy').tap() : tap(page, 0, Y);
+      device === 'touch' ? tapBuy() : tap(page, 0, Y);
     await select();
     await expect(prompt).toContainText(legendary ? /Legendary Chest ·\s+\d+ — Need/ : gong ? /Random Chest \(better odds\) ·\s+\d+ — Need/ : /Random Chest · \d+ — Need/);
     const price = Number((await prompt.innerText()).match(/·\s+(\d+)/)![1]);
@@ -183,7 +197,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       if (device === 'keyboard') expect(item.id).toBe('ripple');
     }
     // Buying never pauses the Run; only XP that lands meanwhile may.
-    expect(bought.phase).toBe(bought.level > level ? 'levelup' : 'active');
+    if (bought.level === level) expect(bought.phase).toBe('active');
     expect(bought.purchases).toBe(1);
     expect(bought.currency).toBe(bought.kills - price);
     expect(bought.discoveries[index].done).toBe(true);

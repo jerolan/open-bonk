@@ -1,7 +1,8 @@
 import type { Run } from './run.ts';
 import { Rng } from './rng.ts';
 import { STEP, type Enemy, type Player } from './types.ts';
-import { rollOffer } from './upgrades.ts';
+import { eligibleLoot, FIRST_CHEST_PRICE, PRICE_STEP } from './loot.ts';
+import { deriveStats } from './upgrades.ts';
 import type { Spot } from './world.ts';
 
 export type DiscoveryKind = 'chest' | 'gong' | 'cushion';
@@ -14,8 +15,7 @@ export interface Discovery {
   y: number;
   z: number;
   angle: number;
-  /** Holds two Upgrades per player instead of one. */
-  golden: boolean;
+  fromGong: boolean;
   /** 0..1 while somebody naps on a cushion. */
   progress: number;
   /** Pack members still standing after a gong was rung; -1 before that. */
@@ -29,8 +29,6 @@ export interface Discovery {
 const TOUCH_RANGE = 2;
 export const CUSHION_RADIUS = 4;
 const NAP_SECONDS = 7;
-/** Chance that a chest turns out golden, before luck. */
-const GOLDEN = 0.12;
 const OPENING: DiscoveryKind[] = [
   ...(['chest', 'chest', 'gong', 'chest', 'cushion', 'chest', 'chest', 'gong', 'chest', 'cushion'] as const),
   ...(['chest', 'gong', 'chest', 'cushion', 'chest'] as const),
@@ -69,18 +67,21 @@ export class Discoveries {
     for (const d of this.list) {
       if (d.done) d.doneFor += STEP;
       else if (d.kind === 'cushion') this.nap(d);
-      else if (d.pack < 0) this.touch(d);
+      else if (d.kind === 'gong' && d.pack < 0) {
+        const p = this.visitor(d, TOUCH_RANGE);
+        if (p) this.ring(d, p);
+      }
       if (d.doneFor < LINGER_SECONDS) this.list[kept++] = d;
     }
     this.list.length = kept;
   }
 
-  /** The last member of a pack leaves a golden chest where the gong stood. */
+  /** The last member of a pack leaves a paid chest where the gong stood. */
   enemyKilled(e: Enemy): void {
     const gong = e.pack ? this.list.find((d) => d.id === e.pack) : undefined;
     if (!gong || --gong.pack > 0) return;
     gong.kind = 'chest';
-    gong.golden = true;
+    gong.fromGong = true;
     gong.pack = -1;
     this.run.events.push({ type: 'discovery', what: 'pack-beaten', player: -1, x: gong.x, y: gong.y, z: gong.z });
   }
@@ -108,7 +109,7 @@ export class Discoveries {
       y: this.run.world.height(x, z),
       z,
       angle: this.rng.range(0, Math.PI * 2),
-      golden: false,
+      fromGong: false,
       progress: 0,
       pack: -1,
       done: false,
@@ -140,24 +141,31 @@ export class Discoveries {
     return best;
   }
 
-  private touch(d: Discovery): void {
-    const p = this.visitor(d, TOUCH_RANGE);
-    if (!p) return;
-    if (d.kind === 'gong') this.ring(d, p);
-    else this.open(d, p);
+  offer(p: Player) {
+    if (this.run.players[p.id] !== p || p.downed || this.run.phase !== 'active') return;
+    const chest = this.list.find((d) => d.kind === 'chest' && !d.done && Math.hypot(p.x - d.x, p.z - d.z) <= TOUCH_RANGE);
+    if (!chest) return;
+    const price = FIRST_CHEST_PRICE + PRICE_STEP * this.run.purchases;
+    const pools = this.run.players.map(eligibleLoot);
+    const reason = this.run.currency < price ? `Need ${price - this.run.currency} more` :
+      pools.some((pool) => !pool.length) ? 'No eligible loot' : undefined;
+    return { chest, name: 'Random Chest', price, pools, reason };
   }
 
-  /** Everyone gets a reward for their own Build, so partners never race for a chest. */
-  private open(d: Discovery, opener: Player): void {
-    d.done = true;
-    d.golden ||= this.rng.chance(GOLDEN * opener.stats.luck);
-    this.run.events.push({ type: 'discovery', what: d.golden ? 'golden-chest' : 'chest', player: opener.id, x: d.x, y: d.y, z: d.z });
-    for (const p of this.run.players) {
-      for (let i = 0; i < (d.golden ? 2 : 1); i++) {
-        const [choice] = rollOffer(p, this.rewardRngs[p.id]).options;
-        this.run.give(p, choice.id);
-        this.run.events.push({ type: 'reward', player: p.id, id: choice.id, level: choice.level });
-      }
+  buy(p: Player): void {
+    const offer = this.offer(p);
+    if (!offer || offer.reason) return;
+    const { chest, price, pools } = offer;
+    const rewards = pools.map((pool, i) => this.rewardRngs[i].pick(pool));
+    this.run.currency -= price;
+    this.run.purchases++;
+    chest.done = true;
+    this.run.events.push({ type: 'discovery', what: 'chest', player: p.id, x: chest.x, y: chest.y, z: chest.z });
+    for (const cat of this.run.players) {
+      const item = rewards[cat.id];
+      const stacks = cat.loot[item.id] = (cat.loot[item.id] ?? 0) + 1;
+      cat.stats = deriveStats(cat);
+      this.run.events.push({ type: 'reward', player: cat.id, item, stacks });
     }
   }
 

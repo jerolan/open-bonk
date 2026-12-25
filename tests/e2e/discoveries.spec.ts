@@ -1,39 +1,115 @@
-import { expect, test } from '@playwright/test';
-import { snapshot, startSolo, watchErrors } from './helpers.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { snapshot, startSolo, until, watchErrors, type Snapshot } from './helpers.ts';
 import { connect, hold, installPads, tap } from './pads.ts';
 
 const A = 0;
+const Y = 3;
 
-for (const seed of [11, 12]) {
-  test(`a player follows the finder to a chest and gets its reward (seed ${seed})`, async ({ page }) => {
+// Steer on rendered frames so fast-forward cannot skip the Chest between polls.
+async function approach(page: Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const { openBonk, fakePads } = window as unknown as {
+      openBonk: { snapshot(): Snapshot };
+      fakePads: { set(i: number, state: { axes?: number[] }): void };
+    };
+    const target = openBonk.snapshot().run!.discoveries[0];
+    function steer() {
+      const s = openBonk.snapshot();
+      let arrived = true;
+      s.run!.players.forEach((p, i) => {
+        const distance = Math.hypot(target.x - p.x, target.z - p.z);
+        const angle = Math.atan2(target.x - p.x, target.z - p.z) - s.views[i].yaw;
+        const speed = Math.min(1, 0.2 + distance / 7);
+        if (distance > 1) arrived = false;
+        fakePads.set(i, distance <= 1 ? {} : { axes: [-speed * Math.sin(angle), -speed * Math.cos(angle), 0, 0] });
+      });
+      if (arrived) resolve();
+      else requestAnimationFrame(steer);
+    }
+    steer();
+  }));
+}
+
+async function bothBuy(page: Page) {
+  await page.evaluate(() => {
+    const { fakePads } = window as unknown as { fakePads: { set(i: number, state: { buttons: number[] }): void } };
+    for (const i of [0, 1]) fakePads.set(i, { buttons: [3] });
+  });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  for (const i of [0, 1]) await hold(page, i, {});
+}
+
+test.use({ hasTouch: true });
+for (const device of ['keyboard', 'pad', 'touch', 'coop']) {
+  const seed = device === 'pad' ? 12 : 11;
+  test(`${device}: follow the finder, refuse, earn and buy a Chest (seed ${seed})`, async ({ page }) => {
     const errors = watchErrors(page);
+    const coop = device === 'coop';
+    if (device === 'touch') await page.setViewportSize({ width: 640, height: 320 });
     await installPads(page);
-    await page.goto(`?seed=${seed}`);
+    await page.goto(`?seed=${seed}&speed=4`);
     await connect(page, 0);
-    await startSolo(page, 'Kobe');
-    const start = await snapshot(page);
-    const player = start.run!.players[0];
-    const target = start
-      .run!.discoveries.filter((d) => d.kind === 'chest')
-      .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
-    await expect(page.locator('[data-finder]')).toContainText(/\d+ m/);
-    await expect
-      .poll(
-        async () => {
-          const s = await snapshot(page);
-          if (s.screen === 'levelup') await tap(page, 0, A);
-          const p = s.run!.players[0];
-          const angle = Math.atan2(target.x - p.x, target.z - p.z) - s.views[0].yaw;
-          // Stick space: right is negative yaw, up is forward.
-          await hold(page, 0, { axes: [-Math.sin(angle), -Math.cos(angle), 0, 0] });
-          return s.run!.discoveries.find((d) => d.id === target.id)!.done;
-        },
-        { timeout: 40_000, intervals: [100] },
-      )
-      .toBe(true);
-    await expect(page.locator('.toast').filter({ hasText: /chest/i })).toBeVisible();
-    await expect(page.locator('.toast img')).not.toHaveCount(0);
-    await page.screenshot({ path: `test-results/chest-${seed}.png` });
+    if (coop) {
+      await connect(page, 1);
+      await page.getByRole('button', { name: /Local Co-op/ }).click();
+      await tap(page, 0, A);
+      await tap(page, 1, A);
+      await tap(page, 0, A);
+    } else if (device === 'touch') {
+      await page.getByRole('button', { name: 'Solo Run' }).tap();
+      await page.getByRole('button', { name: /^Wallenna/ }).tap();
+    } else await startSolo(page, 'Wallenna');
+    await expect(page.locator('[data-finder]').first()).toContainText(/\d+ m/);
+    await expect(page.locator('.thumb.buy')).toBeHidden();
+    await approach(page);
+    const prompt = page.locator('.offer').first();
+    const select = async () => {
+      if (device === 'keyboard') {
+        await page.keyboard.down('q');
+        await until(page, (s) => s.slots[0] === 'keyboard');
+        await page.keyboard.up('q');
+      }
+      if (device === 'touch') {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 360, y: 160 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 390, y: 160 }] });
+        await until(page, (s) => s.slots[0] === 'touch', 3000);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+        await expect(page.locator('.thumb.buy')).toBeVisible();
+      }
+      await expect(prompt).toContainText(device === 'keyboard' ? 'F · Buy' : device === 'touch' ? 'Buy' : 'Y · Buy');
+    };
+    const buy = () => coop ? bothBuy(page) : device === 'keyboard' ? page.keyboard.press('f') :
+      device === 'touch' ? page.locator('.thumb.buy').tap() : tap(page, 0, Y);
+    await select();
+    await expect(prompt).toContainText(/Random Chest · \d+ — Need/);
+    const price = Number((await prompt.innerText()).match(/Chest · (\d+)/)![1]);
+    await buy();
+    await expect(prompt).toContainText('Need');
+    await page.screenshot({ path: `test-results/${device}-refused.png` });
+    const refused = (await snapshot(page)).run!;
+    expect(refused.purchases).toBe(0);
+    expect(refused.currency).toBe(refused.kills);
+    await expect.poll(async () => {
+      const s = await snapshot(page);
+      if (s.screen === 'levelup') {
+        for (const [i, o] of s.run!.offers.entries()) if (o.picked < 0) await tap(page, i, A);
+      }
+      return s.screen === 'playing' && s.run!.currency >= price;
+    }, { timeout: 85000, intervals: [100] }).toBe(true);
+    await select();
+    await buy();
+    await expect(page.locator('.toast.loot')).toHaveCount(coop ? 2 : 1);
+    for (const toast of await page.locator('.toast.loot').all()) await expect(toast).toContainText(/Common · Milk Fang ×1.*damage/);
+    const bought = (await snapshot(page)).run!;
+    expect(bought.phase).toBe('active');
+    expect(bought.purchases).toBe(1);
+    expect(bought.currency).toBe(bought.kills - price);
+    expect(bought.discoveries[0].done).toBe(true);
+    await expect(page.locator('.thumb.buy')).toBeHidden();
+    await page.screenshot({ path: `test-results/${device}-bought.png` });
+    await until(page, (s) => s.run!.time > bought.time);
     expect(errors).toEqual([]);
   });
 }

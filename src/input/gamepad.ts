@@ -30,6 +30,7 @@ export class GamepadDevice {
     c.lookYaw = lx * Math.abs(lx) * 3.4 * dt;
     c.lookPitch = -ly * Math.abs(ly) * 2 * dt;
     c.jump = c.confirm = hit(0);
+    c.buy = hit(3);
     c.dodge = hit(1, 2, 5, 7);
     c.back = hit(1);
     c.menu = hit(9);

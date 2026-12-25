@@ -130,3 +130,15 @@ test('nothing pressed or dragged before a menu survives it', () => {
   touch.move(2, 800, 200);
   expect(touch.sample()).toEqual(neutral());
 });
+
+test('Buy fires once per touch and never survives a screen change', () => {
+  const touch = playing();
+  touch.press(1, 'buy', 400, 300);
+  expect(touch.sample().buy).toBe(true);
+  expect(touch.sample().buy).toBe(false);
+  touch.release(1);
+  touch.press(2, 'buy', 400, 300);
+  touch.listen(false);
+  touch.listen(true);
+  expect(touch.sample().buy).toBe(false);
+});

@@ -1,3 +1,5 @@
+import { KEYBOARD, TOUCH, type DeviceId } from '../input/devices.ts';
+import type { LootItem } from '../sim/loot.ts';
 import { CHARACTERS, ENEMIES, EVOLUTIONS, UPGRADES } from '../sim/content.ts';
 import { CUSHION_RADIUS, type Discovery } from '../sim/discoveries.ts';
 import type { ViewAngles } from '../render/renderer.ts';
@@ -17,6 +19,7 @@ interface PlayerPanel {
   revival: HTMLElement;
   build: HTMLElement;
   finder: HTMLElement;
+  offer: HTMLElement;
   toasts: HTMLElement;
   /** Build currently shown, so the icons are only rebuilt when it changes. */
   shown: string;
@@ -26,9 +29,8 @@ const TOAST_SECONDS = 4.5;
 
 const MOMENTS: Record<DiscoveryMoment, [string, string]> = {
   chest: ['Chest!', 'Something for everyone.'],
-  'golden-chest': ['Golden chest!', 'Two Upgrades for everyone.'],
-  gong: ['Dinner gong!', 'Bonk the whole pack to earn a golden chest.'],
-  'pack-beaten': ['Pack beaten!', 'A golden chest replaced the gong.'],
+  gong: ['Dinner gong!', 'Beat the pack to unlock a Random Chest.'],
+  'pack-beaten': ['Pack beaten!', 'Buy a Random Chest at the gong.'],
   nap: ['Perfect nap!', 'Everyone standing is fully healed.'],
 };
 
@@ -63,6 +65,7 @@ export class Hud {
       <section class="view p${i + 1}" style="left:${i * width}%;width:${width}%" aria-label="Player ${i + 1}">
         <div class="hurt"></div>
         <div class="finder outlined" data-finder><i>▲</i><span></span></div>
+        <div class="offer" hidden></div>
         <div class="toasts" data-toasts role="status"></div>
         ${run.players.length > 1 ? '<div class="partner outlined" data-partner><i>▲</i><span></span></div>' : ''}
         <div class="downed outlined" data-downed hidden>Downed!<small>Your partner can revive you by standing close.</small><div class="bar"><i data-revival></i></div></div>
@@ -90,6 +93,7 @@ export class Hud {
       downed: view.querySelector('[data-downed]')!,
       revival: view.querySelector('[data-revival]')!,
       build: view.querySelector('[data-build]')!,
+      offer: view.querySelector('.offer')!,
       finder: view.querySelector('[data-finder]')!,
       toasts: view.querySelector('[data-toasts]')!,
       shown: '',
@@ -161,11 +165,8 @@ export class Hud {
     this.panels.forEach((_, i) => this.toast(i, `<span><b>${title}</b>${text}</span>`, 'warning'));
   }
 
-  reward(player: number, id: UpgradeId, level: number): void {
-    // Evolutions have their own, bigger moment.
-    if (id in EVOLUTIONS) return;
-    const { name, levels } = UPGRADES[id];
-    this.toast(player, `${icon(id)}<span><b>${name}${level > 1 ? ` ${level}` : ''}</b>${levels[level - 1] ?? levels[0]}</span>`);
+  reward(player: number, item: LootItem, stacks: number): void {
+    this.toast(player, `<span><b>${item.rarity} · ${item.name} ×${stacks}</b>${item.effect}</span>`, 'loot');
   }
 
   evolved(player: number, id: EvolutionId): void {
@@ -196,10 +197,10 @@ export class Hud {
     if (panel) panel.hurtLevel = 1;
   }
 
-  update(run: Run, views: readonly ViewAngles[], dt: number): void {
+  update(run: Run, views: readonly ViewAngles[], dt: number, owners: readonly (DeviceId | null)[]): void {
     if (!this.panels.length) return;
     setText(this.clockText!, clock(run.time));
-    setText(this.tallyText!, `${run.kills} bonked`);
+    setText(this.tallyText!, `${run.kills} bonked${owners[0] === TOUCH ? '\n' : ' · '}Run Currency: ${run.currency}`);
     setText(this.levelText!, `Level ${run.level}`);
     this.experience!.style.transform = `scaleX(${Math.min(1, run.progress / run.experienceNeeded)})`;
     const { boss } = run;
@@ -216,7 +217,13 @@ export class Hud {
       panel.downed.hidden = !p.downed || run.phase !== 'active';
       panel.revival.style.transform = `scaleX(${p.revival})`;
       this.showBuild(panel, p);
-      this.pointToDiscovery(panel.finder, run, p, views[i].yaw);
+      const offer = run.discoveries.offer(p);
+      panel.offer.hidden = !offer;
+      if (offer) {
+        panel.finder.hidden = true;
+        const key = owners[i] === KEYBOARD ? 'F · ' : owners[i] === TOUCH ? '' : 'Y · ';
+        setText(panel.offer, `${key}Buy ${offer.name} · ${offer.price}${offer.reason ? ` — ${offer.reason}` : ''}`);
+      } else this.pointToDiscovery(panel.finder, run, p, views[i].yaw);
       for (const el of [...panel.toasts.children] as HTMLElement[]) {
         // Reading time stops with the world.
         const left = Number(el.dataset.left) - (run.phase === 'active' ? dt : 0);

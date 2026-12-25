@@ -79,13 +79,12 @@ export class DiscoveryRenderer {
       this.dummy.position.set(d.x, d.y - sink, d.z);
       this.dummy.scale.setScalar(1);
       this.dummy.rotation.set(0, d.angle, 0);
-      const tone = d.golden ? 0xffd860 : 0xffffff;
       if (d.kind === 'chest') {
-        this.put(this.meshes.chest, tone);
+        this.put(this.meshes.chest, 0xffffff);
         const open = d.done ? Math.min(1, d.doneFor * 5) : 0;
         this.dummy.position.set(d.x - Math.sin(d.angle) * 0.58, d.y + 0.88 - sink, d.z - Math.cos(d.angle) * 0.58);
         this.dummy.rotation.set(-open * 1.9, d.angle, 0);
-        this.put(this.meshes.lid, tone);
+        this.put(this.meshes.lid, 0xffffff);
       } else if (d.kind === 'gong') {
         // Keeps swinging while its pack is still around.
         if (d.pack > 0) this.dummy.rotation.x = Math.sin(time * 14) * 0.1;

@@ -93,6 +93,10 @@ describe('a seeded Run', () => {
     const run = newRun(seed);
     const chest = run.discoveries.list.filter((d) => d.kind === 'chest').sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
     walkTo(run, chest);
+    expect(chest.done).toBe(false);
+    pickAny(run);
+    run.currency = 1000;
+    run.step([act({ buy: true })]);
     expect(chest.done).toBe(true);
   });
 
@@ -109,18 +113,26 @@ describe('a seeded Run', () => {
 });
 
 describe('chests', () => {
-  it('give each partner one Upgrade, once, even when both arrive in the same step', () => {
+  const buy = act({ buy: true });
+
+  it('charges once and grants separate loot when both press at the same Chest', () => {
     const run = newRun(5, 'taiga', 'kobe');
     calm(run);
     const chest = find(run, 'chest');
     run.players.forEach((p, i) => putAt(p, chest, i ? 1 : -1));
     const before = run.players.map(buildSize);
+    run.currency = 1000;
     run.step([]);
-    const each = chest.golden ? 2 : 1;
-    expect(run.players.map(buildSize)).toEqual(before.map((n) => n + each));
-    expect(run.events.filter((e) => e.type === 'reward')).toHaveLength(2 * each);
-    for (let i = 0; i < 30; i++) run.step([]);
-    expect(run.players.map(buildSize)).toEqual(before.map((n) => n + each));
+    expect(chest.done).toBe(false);
+    const price = run.discoveries.offer(run.players[0])!.price;
+    run.step([buy, buy]);
+    expect(chest.done).toBe(true);
+    expect(run.events.filter((e) => e.type === 'reward')).toHaveLength(2);
+    run.step([buy, buy]);
+    expect(run.currency).toBe(1000 - price);
+    expect(run.purchases).toBe(1);
+    expect(run.players.map(buildSize)).toEqual(before);
+    expect(run.players.map((p) => p.loot)).toEqual([{ fang: 1 }, { fang: 1 }]);
   });
 
   it('stay closed for a Downed player', () => {
@@ -130,31 +142,44 @@ describe('chests', () => {
     run.players[1].downed = true;
     run.players[1].downs = 1;
     putAt(run.players[1], chest);
-    run.step([]);
+    run.currency = 1000;
+    run.step([buy, buy]);
     expect(chest.done).toBe(false);
+    expect(run.currency).toBe(1000);
+    expect(run.purchases).toBe(0);
+    putAt(run.players[0], chest);
+    run.step([buy]);
+    expect(run.players[1].loot).toEqual({ fang: 1 });
   });
 
-  it('turn golden more often for Cabesita', () => {
-    const golden = (cat: 'cabesita' | 'taiga') => {
-      let count = 0;
-      for (let seed = 1; seed <= 200; seed++) {
-        const run = newRun(seed, cat);
-        const chest = find(run, 'chest');
-        putAt(run.players[0], chest);
-        run.step([]);
-        if (chest.golden) count++;
-      }
-      return count;
-    };
-    const lucky = golden('cabesita');
-    const normal = golden('taiga');
-    expect(normal).toBeGreaterThan(5);
-    expect(lucky).toBeGreaterThan(normal * 1.6);
+  it('uses seat order when only one of two different Chests is affordable', () => {
+    const run = newRun(5, 'taiga', 'kobe');
+    calm(run);
+    const [a, b] = run.discoveries.list.filter((d) => d.kind === 'chest');
+    const [first, second] = run.players;
+    putAt(first, b);
+    putAt(second, a);
+    const damage = first.stats.damage;
+    const price = run.discoveries.offer(first)!.price;
+    run.currency = price;
+    run.step([buy, buy]);
+    expect([b.done, a.done, run.currency, run.purchases]).toEqual([true, false, 0, 1]);
+    expect(first.stats.damage).toBeCloseTo(damage * 1.15);
+    const next = run.discoveries.offer(second)!;
+    expect(next.price).toBeGreaterThan(price);
+    expect(next.reason).toMatch(/Need/);
+    run.step([act(), buy]);
+    expect([a.done, run.currency, run.purchases]).toEqual([false, 0, 1]);
+    run.currency = next.price;
+    run.step([act(), buy]);
+    expect(first.loot.fang).toBe(2);
+    expect(first.stats.damage).toBeCloseTo(damage * 1.3);
+    expect(run.currency).toBe(0);
   });
 });
 
 describe('events', () => {
-  it('a gong calls one pack, and beating it leaves one golden chest', () => {
+  it('a gong calls one pack, and beating it leaves one paid chest', () => {
     const run = newRun(4);
     calm(run);
     const gong = find(run, 'gong');
@@ -169,11 +194,18 @@ describe('events', () => {
     pack.slice(1).forEach((e) => run.hurtEnemy(e, 1e6, p, 0, 0, 0));
     expect(gong.kind).toBe('gong');
     run.hurtEnemy(pack[0], 1e6, p, 0, 0, 0);
-    expect([gong.kind, gong.golden, gong.done]).toEqual(['chest', true, false]);
+    expect([gong.kind, gong.fromGong, gong.done]).toEqual(['chest', true, false]);
     run.step([]);
     run.step([]);
+    expect(gong.done).toBe(false);
+    expect(p.loot).toEqual({});
+    expect(run.currency).toBe(pack.length);
+    run.currency = run.discoveries.offer(p)!.price;
+    run.step([act({ buy: true })]);
     expect(gong.done).toBe(true);
-    expect(buildSize(p)).toBe(before + 2);
+    expect(run.currency).toBe(0);
+    expect(buildSize(p)).toBe(before);
+    expect(p.loot.fang).toBe(1);
   });
 
   it('a nap heals everyone standing and drops shared Experience once', () => {

@@ -86,7 +86,7 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .downed small { display: block; font-size: 14px; margin: 6px 0 10px; }
 .downed .bar i { background: var(--leaf); }
 .clock { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); font-size: 30px; text-align: center; font-variant-numeric: tabular-nums; }
-.clock small { display: block; font-size: 14px; }
+.clock small { white-space: nowrap; display: block; font-size: 14px; }
 .view { position: absolute; top: 0; bottom: 0; }
 .view + .view { border-left: 4px solid var(--ink); }
 .vitals { position: absolute; left: 18px; bottom: 18px; width: min(270px, 60%); }
@@ -204,12 +204,23 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .thumb.pause { width: 52px; height: 52px; top: calc(20px + var(--safe-top)); right: calc(12px + var(--safe-right)); display: flex; gap: 6px; align-items: center; justify-content: center; }
 .thumb.pause b { width: 7px; height: 20px; background: var(--paper); box-shadow: 0 0 0 2px var(--ink); }
 .touch-play .bar.dodge { display: none; }
-.touch-play .vitals { top: 50px; bottom: auto; width: min(230px, 40%); display: flex; flex-direction: column; }
+.touch-play .vitals { top: 50px; bottom: auto; width: min(230px, 30%); display: flex; flex-direction: column; }
 .touch-play .vitals b { display: none; }
 .touch-play .vitals .build b { display: block; }
 .touch-play .build { order: 1; margin: 8px 0 0; }
-.touch-play .finder { top: 34px; right: 100px; bottom: auto; }
+.touch-play .finder { top: 34px; right: calc(74px / var(--ui-scale)); bottom: auto; }
 .touch-play .hint { bottom: 24px; }
+.offer { position: absolute; bottom: 21%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 7px 12px; background: var(--ink); color: var(--gold); font-size: 16px; text-align: center; }
+#hud:has(.offer:not([hidden])) .hint { visibility: hidden; }
+.thumb.buy { bottom: calc(14px + var(--safe-bottom)); right: calc(202px + var(--safe-right)); width: 68px; height: 68px; color: var(--gold); background: var(--ink); }
+.touch-play .offer { bottom: calc(92px / var(--ui-scale)); max-width: 52%; }
+.touch-play .clock small { font-size: 15px; }
+@media (max-width: 700px) {
+  .touch-play .clock small { white-space: pre; }
+  .touch-play .toasts { top: 112px; }
+  .touch-play .fighting .toasts { top: 150px; }
+}
+.touch-play .toasts:has(.loot) .toast:not(.loot) { display: none; }
 .thumbs { display: none; }
 @media (pointer: coarse) {
   .keys { display: none; }

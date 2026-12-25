@@ -55,7 +55,7 @@ export const deviceName = (id: DeviceId) =>
   id === KEYBOARD ? 'Keyboard and mouse' : id === TOUCH ? 'Touchscreen' : `Controller ${id.slice(3, id.indexOf('#'))}`;
 
 export const isActive = (c: Controls) =>
-  c.jump || c.dodge || c.confirm || c.menu || c.moveX !== 0 || c.moveY !== 0 || c.lookYaw !== 0 || c.lookPitch !== 0;
+  c.buy || c.jump || c.dodge || c.confirm || c.menu || c.moveX !== 0 || c.moveY !== 0 || c.lookYaw !== 0 || c.lookPitch !== 0;
 
 /** Several devices acting as one, without adding their speeds together. */
 export function merge(all: Iterable<Controls>): Controls {
@@ -69,6 +69,7 @@ export function merge(all: Iterable<Controls>): Controls {
     out.navX = stronger(out.navX, c.navX);
     out.navY = stronger(out.navY, c.navY);
     out.jump ||= c.jump;
+    out.buy ||= c.buy;
     out.dodge ||= c.dodge;
     out.confirm ||= c.confirm;
     out.back ||= c.back;

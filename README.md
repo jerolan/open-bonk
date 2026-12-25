@@ -23,11 +23,14 @@ npm run preview   # http://localhost:4173/open-bonk/
 | --- | --- | --- |
 | Move | WASD or arrow keys | Left stick |
 | Camera | Mouse, or Q / E | Right stick |
+| Buy a nearby Chest | F | Y |
 | Jump | Space | A |
 | Dodge | Shift or right click | B, X, RB or RT |
 | Pause | Esc or P | Menu |
 
-On a touchscreen, the left thumb moves from wherever it lands and the right one turns the camera. Jump, Dodge and Pause are buttons.
+On a touchscreen, the left thumb moves from wherever it lands and the right one turns the camera. Jump, Dodge and Pause are buttons. Buy appears within reach of a Chest.
+
+Each defeat earns shared Run Currency. Buy a Random Chest to give each cat a stackable Loot Item, including Downed partners. Prices rise after each purchase. Beating a gong pack unlocks a Chest to buy. Currency resets each Run.
 
 Attacks are automatic.
 

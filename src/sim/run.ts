@@ -1,5 +1,6 @@
 import { behave, bites } from './behaviors.ts';
 import { CHARACTERS, ENEMIES, EVOLUTIONS, MODIFIERS } from './content.ts';
+import { CURRENCY_PER_DEFEAT } from './loot.ts';
 import { Discoveries } from './discoveries.ts';
 import { SpatialGrid } from './grid.ts';
 import { Rng } from './rng.ts';
@@ -82,6 +83,8 @@ export class Run {
   /** One offer per player while the phase is `levelup`. */
   offers: LevelUpOffer[] = [];
   kills = 0;
+  currency = 0;
+  purchases = 0;
   /** The boss was beaten and the players chose to go on. */
   endless = false;
 
@@ -110,6 +113,8 @@ export class Run {
 
   step(inputs: readonly PlayerInput[]): void {
     if (this.phase !== 'active') return;
+    // Resolve in seat order against the shared balance before movement or combat.
+    for (const p of this.players) if (inputs[p.id]?.buy) this.discoveries.buy(p);
     this.time += STEP;
     this.waves.update();
     this.grid.rebuild(this.enemies);
@@ -285,7 +290,8 @@ export class Run {
       downed: false,
       revival: 0,
       downs: 0,
-      stats: deriveStats({ character, passives: {} }),
+      loot: {},
+      stats: deriveStats({ character, passives: {}, loot: {} }),
       weapons: [createWeapon(item)],
       passives: {},
       kills: 0,
@@ -557,6 +563,7 @@ export class Run {
     e.dead = true;
     p.kills++;
     this.kills++;
+    this.currency += CURRENCY_PER_DEFEAT;
     this.events.push({ type: 'kill', x: e.x, y: e.y, z: e.z, enemy: e.type });
     this.discoveries.enemyKilled(e);
     // What was already in the air still lands; the rest dies with its owner.

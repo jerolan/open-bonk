@@ -1,3 +1,5 @@
+import type { Loot, LootItem } from './loot.ts';
+
 export const STEP = 1 / 60;
 
 export type CharacterId = 'cabesita' | 'kobe' | 'taiga' | 'wallenna';
@@ -18,6 +20,7 @@ export interface PlayerInput {
   moveZ: number;
   jump: boolean;
   dodge: boolean;
+  buy?: boolean;
 }
 
 export const IDLE: PlayerInput = { moveX: 0, moveZ: 0, jump: false, dodge: false };
@@ -87,6 +90,7 @@ export interface Player {
   /** Times Downed in this Run. Each one makes the next revival slower. */
   downs: number;
   stats: Stats;
+  loot: Loot;
   weapons: WeaponState[];
   passives: Partial<Record<PassiveId, number>>;
   kills: number;
@@ -207,7 +211,7 @@ export interface Gem {
   target: number;
 }
 
-export type DiscoveryMoment = 'chest' | 'golden-chest' | 'gong' | 'pack-beaten' | 'nap';
+export type DiscoveryMoment = 'chest' | 'gong' | 'pack-beaten' | 'nap';
 
 /** Things that happened during a step, for presentation only. */
 export type RunEvent =
@@ -226,4 +230,4 @@ export type RunEvent =
   | { type: 'levelup'; level: number }
   | { type: 'evolved'; player: number; id: EvolutionId }
   | { type: 'discovery'; what: DiscoveryMoment; player: number; x: number; y: number; z: number }
-  | { type: 'reward'; player: number; id: UpgradeId; level: number };
+  | { type: 'reward'; player: number; item: LootItem; stacks: number };

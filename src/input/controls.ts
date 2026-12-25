@@ -8,6 +8,7 @@ export interface Controls {
   lookPitch: number;
   jump: boolean;
   dodge: boolean;
+  buy: boolean;
   confirm: boolean;
   back: boolean;
   menu: boolean;
@@ -22,6 +23,7 @@ export const neutral = (): Controls => ({
   lookPitch: 0,
   jump: false,
   dodge: false,
+  buy: false,
   confirm: false,
   back: false,
   menu: false,

@@ -1,4 +1,5 @@
 import { CHARACTERS, EVOLUTIONS, INSTANTS, PASSIVE_SLOTS, PASSIVES, UPGRADES, WEAPON_SLOTS, WEAPONS } from './content.ts';
+import { LOOT } from './loot.ts';
 import type { Rng } from './rng.ts';
 import type { EvolutionId, PassiveId, Player, Stats, UpgradeId, WeaponId, WeaponState } from './types.ts';
 
@@ -83,7 +84,7 @@ export function grant(p: Player, id: UpgradeId): void {
 export const createWeapon = (id: WeaponId): WeaponState => ({ id, level: 1, evolution: null, cooldown: 0.6, swings: 0, uses: 0, echoes: 0, echoIn: 0 });
 
 /** Always computed from the Character and the Build, so effects cannot pile up twice. */
-export function deriveStats(p: Pick<Player, 'character' | 'passives'>): Stats {
+export function deriveStats(p: Pick<Player, 'character' | 'passives' | 'loot'>): Stats {
   const stats = { ...CHARACTERS[p.character].stats };
   const level = (id: PassiveId) => p.passives[id] ?? 0;
   stats.cooldown *= 0.76 ** level('catnip');
@@ -95,6 +96,7 @@ export function deriveStats(p: Pick<Player, 'character' | 'passives'>): Stats {
   stats.regen += 0.7 * level('tuna');
   stats.damage *= 1 + 0.3 * level('post');
   stats.luck += 0.9 * level('bell');
+  for (const item of LOOT) item.apply(stats, p.loot[item.id] ?? 0);
   return stats;
 }
 

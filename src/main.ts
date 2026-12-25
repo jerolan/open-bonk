@@ -68,7 +68,7 @@ let paid = 0;
 function enter(next: Screen): void {
   screen = next;
   touch.listen(next === 'playing' && slots.owners.length === 1);
-  for (const input of latched) input.jump = input.dodge = false;
+  for (const input of latched) input.buy = input.jump = input.dodge = false;
   if (next === 'playing') frames.interrupt();
   report?.offer(next === 'paused' || next === 'result');
 }
@@ -430,6 +430,7 @@ function steer(index: number, c: Controls, dt: number): void {
   input.moveZ = forwardZ * c.moveY + forwardX * c.moveX;
   // Presses are latched until a simulation step consumes them.
   input.jump ||= c.jump;
+  input.buy ||= c.buy;
   input.dodge ||= c.dodge;
   if (cameraAssist && manualLook[index] === 0 && c.moveX) {
     // Eases behind the direction of travel; walking toward the camera never flips it.
@@ -508,7 +509,7 @@ function present(active: Run): void {
         }
         break;
       case 'reward':
-        hud.reward(e.player, e.id, e.level);
+        hud.reward(e.player, e.item, e.stacks);
         break;
       case 'levelup':
         for (const p of active.players) renderer.effects.burst(p.x, p.y + 1, p.z, 26, 0xffcf3f, 8, 0.2);
@@ -531,7 +532,7 @@ function play(active: Run, sampled: Sampled, dt: number): void {
   while (accumulator >= STEP && active.phase === 'active') {
     accumulator -= STEP;
     active.step(latched);
-    for (const input of latched) input.jump = input.dodge = false;
+    for (const input of latched) input.buy = input.jump = input.dodge = false;
   }
   present(active);
   if (active.phase === 'defeat') showResult(active);
@@ -594,9 +595,9 @@ function frame(now: number): void {
   const touchPlays = !!run && slots.owners[0] === TOUCH;
   document.body.classList.toggle('touch-play', touchPlays);
   const me = run?.players[0];
-  touchControls.update(touchPlays && screen === 'playing', me ? 1 - Math.min(1, me.dodgeCooldown / me.stats.dodgeCooldown) : 1);
+  touchControls.update(touchPlays && screen === 'playing', me ? 1 - Math.min(1, me.dodgeCooldown / me.stats.dodgeCooldown) : 1, !!(touchPlays && me && run?.discoveries.offer(me)));
   if (run) {
-    hud.update(run, views, dt);
+    hud.update(run, views, dt, slots.owners);
     renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);
   } else {
     renderer.renderShowcase(dt);
@@ -633,6 +634,8 @@ const diagnostics = {
       level: run.level,
       offers: run.offers.map((o) => ({ picked: o.picked, options: o.options.map((c) => ({ ...c })) })),
       kills: run.kills,
+      currency: run.currency,
+      purchases: run.purchases,
       endless: run.endless,
       modifiers: [...run.modifiers],
       bossesBeaten: run.waves.bossesBeaten,
@@ -642,7 +645,7 @@ const diagnostics = {
       hazards: run.hazards.map(({ kind, x, z, radius, age, total }) => ({ kind, x, z, radius, left: total - age })),
       gems: run.gems.length,
       shots: run.shots.length,
-      discoveries: run.discoveries.list.map(({ id, kind, x, z, golden, progress, pack, done }) => ({ id, kind, x, z, golden, progress, pack, done })),
+      discoveries: run.discoveries.list.map(({ id, kind, x, z, fromGong, progress, pack, done }) => ({ id, kind, x, z, fromGong, progress, pack, done })),
       players: run.players.map((p) => ({
         x: p.x,
         y: p.y,
@@ -655,6 +658,7 @@ const diagnostics = {
         character: p.character,
         weapons: p.weapons.map(({ id, level, evolution }) => ({ id, level, evolution })),
         passives: { ...p.passives },
+        loot: { ...p.loot },
       })),
     },
   }),

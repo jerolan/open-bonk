@@ -61,6 +61,7 @@ export class KeyboardMouse {
     c.lookYaw = this.mouseX * 0.0024 + turn * 2.4 * dt;
     c.lookPitch = -this.mouseY * 0.002;
     c.jump = hit('Space');
+    c.buy = hit('KeyF');
     c.dodge = this.dodgeClick || hit('ShiftLeft', 'ShiftRight');
     c.confirm = hit('Enter', 'Space');
     c.back = hit('Backspace');

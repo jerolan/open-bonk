@@ -11,7 +11,7 @@ const MOVE_SIDE = 0.45;
 export class TouchControls {
   private readonly stick: HTMLElement;
   private readonly knob: HTMLElement;
-  private readonly buttons: Record<'jump' | 'dodge' | 'pause', HTMLElement>;
+  private readonly buttons: Record<'jump' | 'dodge' | 'buy' | 'pause', HTMLElement>;
   private readonly charge: HTMLElement;
 
   constructor(
@@ -22,11 +22,12 @@ export class TouchControls {
     root.innerHTML = `<div class="stick" hidden><i></i></div>
       <button class="thumb dodge" tabindex="-1"><i></i><span>Dodge</span></button>
       <button class="thumb jump" tabindex="-1"><span>Jump</span></button>
+      <button class="thumb buy" tabindex="-1" hidden><span>Buy</span></button>
       <button class="thumb pause" tabindex="-1" aria-label="Pause"><b></b><b></b></button>`;
     root.style.setProperty('--reach', `${STICK_REACH}px`);
     this.stick = root.querySelector('.stick')!;
     this.knob = root.querySelector('.stick i')!;
-    this.buttons = { jump: root.querySelector('.jump')!, dodge: root.querySelector('.dodge')!, pause: root.querySelector('.pause')! };
+    this.buttons = { buy: root.querySelector('.buy')!, jump: root.querySelector('.jump')!, dodge: root.querySelector('.dodge')!, pause: root.querySelector('.pause')! };
     this.charge = root.querySelector('.dodge i')!;
 
     const listen = (target: HTMLElement, part: (e: PointerEvent) => TouchPart) => {
@@ -43,14 +44,16 @@ export class TouchControls {
       target.addEventListener('contextmenu', (e) => e.preventDefault());
     };
     listen(canvas, (e) => (e.clientX < innerWidth * MOVE_SIDE ? 'move' : 'look'));
+    listen(this.buttons.buy, () => 'buy');
     listen(this.buttons.jump, () => 'jump');
     listen(this.buttons.dodge, () => 'dodge');
     listen(this.buttons.pause, () => 'pause');
   }
 
   /** `dodgeReady` goes from 0, just used, to 1, available. */
-  update(visible: boolean, dodgeReady: number): void {
+  update(visible: boolean, dodgeReady: number, inReach: boolean): void {
     this.root.hidden = !visible;
+    this.buttons.buy.hidden = !visible || !inReach;
     if (!visible) return;
     for (const part of ['jump', 'dodge'] as const) this.buttons[part].classList.toggle('held', this.device.holds(part));
     this.buttons.dodge.classList.toggle('waiting', dodgeReady < 1);

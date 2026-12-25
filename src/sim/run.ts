@@ -24,7 +24,7 @@ import {
 } from './types.ts';
 import { createWeapon, deriveStats, experienceFor, grant, passiveLevel, rollOffer, type LevelUpOffer } from './upgrades.ts';
 import { Waves } from './waves.ts';
-import { dodgeLoot, moveShots, useWeapon } from './weapons.ts';
+import { reactLoot, moveShots, useWeapon } from './weapons.ts';
 import { createWorld, type World } from './world.ts';
 
 export type RunPhase = 'active' | 'levelup' | 'defeat' | 'victory';
@@ -329,7 +329,7 @@ export class Run {
         p.dodgeZ = Math.cos(p.facing);
         p.invulnerable = Math.max(p.invulnerable, DODGE_TIME + 0.1);
         this.events.push({ type: 'dodge', player: p.id });
-        dodgeLoot(this, p);
+        reactLoot(this, p, 'dodge');
       }
       if (p.jumpBuffer > 0 && (p.coyote > 0 || p.airJumps > 0)) {
         if (p.coyote <= 0) p.airJumps--;
@@ -339,6 +339,7 @@ export class Run {
         p.coyote = 0;
         p.jumpBuffer = 0;
         this.events.push({ type: 'jump', player: p.id });
+        reactLoot(this, p, 'jump');
       }
     } else {
       p.moving = false;
@@ -606,6 +607,7 @@ export class Run {
     p.hp = Math.max(0, p.hp - amount);
     p.invulnerable = 0.7;
     this.events.push({ type: 'hurt', player: p.id, amount });
+    if (p.hp > 0) reactLoot(this, p, 'hurt');
     const hiss = passiveLevel(p, 'hiss');
     if (hiss) this.blast(p, 'hiss', p.x, p.z, (3.5 + hiss * 1.5) * p.stats.area, 10 * hiss, 24);
     if (p.hp === 0) {

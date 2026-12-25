@@ -15,13 +15,17 @@ export const GONG_ODDS = { Common: 30, Rare: 36, Epic: 25, Legendary: 9 };
 export const LEGENDARY_ODDS = { Common: 0, Rare: 0, Epic: 0, Legendary: 1 };
 export const LUCK_WEIGHT = 0.55;
 
+export const FROST_SECONDS = 0.5;
+export const FROST_RANGE = 7;
+export const QUILL_COUNT = 8;
+export const QUILL_DAMAGE = 17;
 export const DRUM_DAMAGE = 28;
 export const HALO_BALLS = 4;
 export const HIVE_SEEKERS = 2;
 export const COMET_DAMAGE = 38;
 
 export interface LootItem {
-  id: 'fang' | 'sock' | 'coil' | 'moss' | 'drum' | 'hive' | 'halo' | 'comet';
+  id: 'fang' | 'sock' | 'coil' | 'moss' | 'drum' | 'hive' | 'halo' | 'comet' | 'tuft' | 'glass' | 'ripple' | 'wax' | 'frost' | 'quill';
   name: string;
   rarity: Rarity;
   effect: string;
@@ -40,6 +44,14 @@ export const LOOT: readonly LootItem[] = [
     apply(s, n) { s.speed *= 1 + 0.09 * n; },
   },
   {
+    id: 'tuft', name: 'Lint Tuft', rarity: 'Common', effect: '+1 m pickup range per stack', cap: 3,
+    apply(s, n) { s.pickupRadius += n; },
+  },
+  {
+    id: 'glass', name: 'Glass Claw', rarity: 'Common', effect: '+4% base crit per stack', cap: 3,
+    apply(s, n) { s.critChance += 0.04 * n; },
+  },
+  {
     id: 'coil', name: 'Purr Coil', rarity: 'Rare', effect: '+18% attack rate per stack',
     apply(s, n) { s.cooldown /= 1 + 0.18 * n; },
   },
@@ -47,10 +59,20 @@ export const LOOT: readonly LootItem[] = [
     id: 'moss', name: 'Moon Moss', rarity: 'Rare', effect: '+1 HP/sec per stack', cap: 4,
     apply(s, n) { s.regen += n; },
   },
-  { id: 'drum', name: 'Paw Drum', rarity: 'Epic', effect: 'Dodge blasts nearby foes' },
-  { id: 'hive', name: 'Buzz Box', rarity: 'Epic', effect: 'Every 3rd attack fires seekers', cap: 3 },
-  { id: 'halo', name: 'Yarn Halo', rarity: 'Legendary', effect: 'Dodge spins an orbit of yarn', cap: 3 },
-  { id: 'comet', name: 'Star Tail', rarity: 'Legendary', effect: 'Every 2nd attack blasts a foe' },
+  {
+    id: 'ripple', name: 'Ripple Fur', rarity: 'Rare', effect: '+16% attack size per stack', cap: 3,
+    apply(s, n) { s.area *= 1 + 0.16 * n; },
+  },
+  {
+    id: 'wax', name: 'Skid Wax', rarity: 'Rare', effect: '−12% dodge delay per stack', cap: 3,
+    apply(s, n) { s.dodgeCooldown *= 1 - 0.12 * n; },
+  },
+  { id: 'drum', name: 'Paw Drum', rarity: 'Epic', effect: 'Dodge blast: +28 damage/stack' },
+  { id: 'hive', name: 'Buzz Box', rarity: 'Epic', effect: 'Every 3rd attack: +2 seekers/stack', cap: 3 },
+  { id: 'frost', name: 'Frost Bib', rarity: 'Epic', effect: 'Hurt: slow nearby foes 0.5s/stack', cap: 3 },
+  { id: 'halo', name: 'Yarn Halo', rarity: 'Legendary', effect: 'Dodge: 4 orbiters, +1 per extra stack', cap: 3 },
+  { id: 'comet', name: 'Star Tail', rarity: 'Legendary', effect: 'Every 2nd attack: blast +38 dmg/stack' },
+  { id: 'quill', name: 'Sky Quill', rarity: 'Legendary', effect: 'Each jump: +8 piercing quills/stack', cap: 3 },
 ];
 
 export function eligibleLoot(p: Player, odds: Odds): LootItem[] {

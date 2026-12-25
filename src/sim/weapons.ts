@@ -1,4 +1,4 @@
-import { COMET_DAMAGE, DRUM_DAMAGE, HALO_BALLS, HIVE_SEEKERS } from './loot.ts';
+import { COMET_DAMAGE, DRUM_DAMAGE, FROST_RANGE, FROST_SECONDS, HALO_BALLS, HIVE_SEEKERS, QUILL_COUNT, QUILL_DAMAGE } from './loot.ts';
 import { ENEMIES, EVOLUTIONS, WEAPONS } from './content.ts';
 import type { Run } from './run.ts';
 import { STEP, type EvolutionId, type Player, type Shot, type ShotLook, type WeaponId, type WeaponState } from './types.ts';
@@ -136,7 +136,24 @@ export function useWeapon(run: Run, p: Player, w: WeaponState): void {
   w.cooldown = again ? Math.min(rest, 0.3) : rest;
 }
 
-export function dodgeLoot(run: Run, p: Player): void {
+export function reactLoot(run: Run, p: Player, action: 'dodge' | 'hurt' | 'jump'): void {
+  if (action === 'jump') {
+    const count = (p.loot.quill ?? 0) * QUILL_COUNT;
+    for (let i = 0; i < count; i++) {
+      shoot(run, p, 'slam', p.facing + i * Math.PI * 2 / count, {
+        speed: 14, life: 0.9, damage: QUILL_DAMAGE, radius: 0.6, knock: 6, hits: 3,
+      });
+    }
+    return;
+  }
+  if (action === 'hurt') {
+    const { frost } = p.loot;
+    if (!frost) return;
+    const reach = FROST_RANGE * p.stats.area;
+    run.enemiesNear(p.x, p.z, reach, (e) => { e.slowed = Math.max(e.slowed, frost * FROST_SECONDS); });
+    run.events.push({ type: 'blast', source: 'hiss', player: p.id, x: p.x, y: p.y + 0.5, z: p.z, reach });
+    return;
+  }
   const { drum, halo } = p.loot;
   if (drum) run.blast(p, 'slam', p.x, p.z, 4.5 * p.stats.area, DRUM_DAMAGE * drum, 16);
   if (!halo) return;
@@ -336,7 +353,7 @@ function strike(run: Run, s: Shot, owner: Player): void {
   }
   const speed = Math.hypot(s.vx, s.vz);
   run.enemiesNear(s.x, s.z, s.radius, (e, dx, dz, d) => {
-    if (s.sticky) e.slowed = 0.2;
+    if (s.sticky) e.slowed = Math.max(e.slowed, 0.2);
     if (s.hits <= 0 || s.struck.has(e.id)) return;
     s.struck.add(e.id);
     s.hits--;

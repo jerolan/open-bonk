@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { LOOT } from '../../src/sim/loot.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { snapshot, startSolo, until, watchErrors, type Snapshot } from './helpers.ts';
@@ -45,7 +46,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
   const gong = device === 'gong';
   const legendary = device === 'legendary';
   const index = legendary ? 1 : gong ? 2 : 0;
-  const seed = legendary ? 329 : gong ? 3 : device === 'pad' ? 12 : 11;
+  const seed = legendary ? 329 : gong ? 3 : device === 'pad' || device === 'coop' ? 12 : 11;
   test(`${device}: follow the finder, refuse, earn and buy a Chest (seed ${seed})`, async ({ page }) => {
     const errors = watchErrors(page);
     const coop = legendary || device === 'coop';
@@ -114,7 +115,8 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
     expect(refused.currency).toBe(refused.kills);
     await expect.poll(async () => {
       const s = await play();
-      return s.screen === 'playing' && s.run!.currency >= price;
+      // Keep the jump demo clear of the XP pause just after the 75th defeat.
+      return s.screen === 'playing' && s.run!.currency >= price && (!legendary || s.run!.level >= 5);
     }, { timeout: 85000, intervals: [100] }).toBe(true);
     await select();
     await buy();
@@ -127,7 +129,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       const toast = page.locator('.toast.loot').nth(i);
       await expect(toast.locator('b')).toHaveText(`${mark} ${item.rarity} · ${item.name} ×1`);
       await expect(toast).toContainText(item.effect);
-      if (device === 'keyboard') expect(item.name).toBe('Moon Moss');
+      if (device === 'keyboard') expect(item.id).toBe('ripple');
     }
     expect(bought.phase).toBe('active');
     expect(bought.purchases).toBe(1);
@@ -136,6 +138,28 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
     await expect(page.locator('.thumb.buy')).toBeHidden();
     await page.screenshot({ path: `test-results/${device}-bought.png` });
     await until(page, (s) => s.run!.time > bought.time);
+    if (legendary) {
+      expect(bought.players[0].loot.quill).toBe(1);
+      // At 4x speed a screenshot round trip can miss the entire volley.
+      const volley = await page.evaluate(async (jump) => {
+        const { openBonk, fakePads } = window as unknown as {
+          openBonk: { snapshot(): Snapshot };
+          fakePads: { set(i: number, state: { buttons?: number[] }): void };
+        };
+        fakePads.set(0, { buttons: [jump] });
+        const start = openBonk.snapshot().run!.time;
+        let run;
+        do {
+          await new Promise(requestAnimationFrame);
+          run = openBonk.snapshot().run!;
+        } while (run.phase === 'active' && run.time - start < 0.18);
+        fakePads.set(0, {});
+        return { run, image: document.querySelector('canvas')!.toDataURL() };
+      }, A);
+      expect(volley.run.players[0].grounded).toBe(false);
+      expect(volley.run.shots).toBeGreaterThanOrEqual(8);
+      await writeFile('test-results/sky-quill.png', Buffer.from(volley.image.split(',')[1], 'base64'));
+    }
     expect(errors).toEqual([]);
   });
 }

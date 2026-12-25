@@ -153,7 +153,7 @@ describe('chests', () => {
           const d = r.discoveries.list.find((d) => d.chest?.name === 'Legendary Chest')!;
           putAt(r.players[0], d);
           r.currency = 1000;
-          r.players[1].loot = { halo: 3, comet: 1 };
+          r.players[1].loot = { halo: 3, comet: 1, quill: 3 };
         }
         const offer = run.discoveries.offer(run.players[0])!;
         expect(offer.reason).toBe('No eligible Legendary loot');
@@ -187,7 +187,7 @@ describe('chests', () => {
       putAt(b, d, 1);
       b.downed = seed % 2 === 0;
       a.stats.luck = seed / 10;
-      if (b.downed) b.loot.halo = 3;
+      if (b.downed) b.loot = { halo: 3, quill: 3 };
       const { price } = run.discoveries.offer(a)!;
       run.currency = price - 1;
       run.step([buy, buy]);
@@ -196,14 +196,14 @@ describe('chests', () => {
       run.step([buy, buy]);
       const rewards = run.events.filter((e) => e.type === 'reward');
       expect(rewards.map((e) => e.item.rarity)).toEqual(['Legendary', 'Legendary']);
-      if (seed % 2 === 0) expect(b.loot).toEqual({ halo: 3, comet: 1 });
+      if (seed % 2 === 0) expect(b.loot).toEqual({ halo: 3, quill: 3, comet: 1 });
       else pairs.add(rewards.map((e) => e.item.id).join());
       run.events.length = 0;
       run.step([buy, buy]);
       expect([run.currency, run.purchases, d.done]).toEqual([1000 - price, 1, true]);
       expect(run.events.some((e) => e.type === 'reward')).toBe(false);
     }
-    expect(pairs.size).toBe(4);
+    expect(pairs.size).toBe(LOOT.filter((item) => item.rarity === 'Legendary').length ** 2);
   });
 
   it('raises both prices after either purchase and always charges more for Legendary', () => {
@@ -326,11 +326,12 @@ describe('chests', () => {
   });
 
   it('keeps each reward independent of opener, partner Luck and capped stacks', () => {
+    const capped = Object.fromEntries(LOOT.filter((item) => item.cap).map((item) => [item.id, item.cap]));
     function pair(seed: number, opener: number, changed = -1) {
       const run = newRun(seed, changed === 0 ? 'cabesita' : 'taiga', changed === 1 ? 'cabesita' : 'kobe');
       calm(run);
       run.currency = 1000;
-      if (changed >= 0) run.players[changed].loot = { sock: 3, moss: 4, hive: 3, halo: 3 };
+      if (changed >= 0) run.players[changed].loot = { ...capped };
       for (const chest of run.discoveries.list.filter((d) => d.kind === 'chest').slice(0, 3)) {
         run.players.forEach((p) => putAt(p, chest));
         run.step(opener ? [act(), buy] : [buy]);
@@ -344,7 +345,7 @@ describe('chests', () => {
       for (const i of [0, 1]) {
         const changed = pair(seed, 1, i);
         expect(changed[1 - i]).toEqual(normal[1 - i]);
-        expect(changed[i]).toMatchObject({ sock: 3, moss: 4, hive: 3, halo: 3 });
+        expect(changed[i]).toMatchObject(capped);
       }
     }
   });
@@ -366,7 +367,7 @@ describe('chests', () => {
     expect(run.currency).toBe(1000 - price);
     expect(run.purchases).toBe(1);
     expect(run.players.map(buildSize)).toEqual(before);
-    expect(run.players.map((p) => p.loot)).toEqual([{ sock: 1 }, { coil: 1 }]);
+    expect(run.players.map((p) => p.loot)).toEqual([{ tuft: 1 }, { coil: 1 }]);
   });
 
   it('stay closed for a Downed player', () => {
@@ -387,7 +388,7 @@ describe('chests', () => {
   });
 
   it('uses seat order when only one of two different Chests is affordable', () => {
-    const run = newRun(22, 'taiga', 'kobe');
+    const run = newRun(124, 'taiga', 'kobe');
     calm(run);
     const [a, b] = run.discoveries.list.filter((d) => d.kind === 'chest');
     const [first, second] = run.players;

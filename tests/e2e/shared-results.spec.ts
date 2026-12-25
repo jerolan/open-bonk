@@ -51,10 +51,22 @@ test('both win, go on into Endless Mode, and are paid once each on their own dev
   await expect(guest.getByRole('button', { name: /^Endless/ })).toHaveCount(0);
   await expect(guest.getByText('The Host can take you both on')).toBeVisible();
 
+  // The Guest looks at another app when the Host goes on, so the Run waits for them.
+  const hide = (hidden: boolean) =>
+    guest.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await hide(true);
+  await until(host, (s) => s.nearby.run!.paused);
+  await expect(host.getByRole('dialog', { name: 'Victory' })).toBeVisible();
   await expect(async () => {
     if ((await snapshot(host)).screen === 'result') await host.getByRole('button', { name: /^Endless/ }).click({ timeout: 500 });
     expect((await snapshot(host)).screen).not.toBe('result');
   }).toPass({ intervals: [200] });
+  for (const s of await both(pages, (s) => s.screen === 'paused')) expect(s.run).toMatchObject({ endless: true, time: won[0].run!.time });
+  await hide(false);
+  for (const page of pages) await sayReady(page);
   const later = await both(pages, (s) => s.run!.endless && s.run!.time > won[0].run!.time + 35);
   for (const s of later) expect(s.runsStarted).toBe(1);
 

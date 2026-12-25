@@ -134,6 +134,29 @@ test('damaged and foreign messages change nothing', () => {
   expect(readInput(input.buffer)).toMatchObject({ moveX: 0, moveZ: 1 });
 });
 
+test('a picture that cannot be true is refused as a whole', () => {
+  const picture = (change: (run: Run) => void, sparks: Run['events'] = []) => {
+    const { host } = devices();
+    change(host.run);
+    return readSnapshot(writeSnapshot(host.run, { run: PLAN.id, seq: 9, news: [], sparks }).buffer);
+  };
+  const cards = [{ id: 'claws' as const, level: 2 }];
+  const offer = (picked: number, options = cards) => ({ picked, options });
+  expect(picture((run) => Object.assign(run, { phase: 'levelup', offers: [offer(-1), offer(0)] }))).not.toBeNull();
+  expect(picture(() => {}, [{ type: 'dodge', player: 1 }])).not.toBeNull();
+  const wrong: [string, ReturnType<typeof picture>][] = [
+    ['a third player', picture(() => {}, [{ type: 'dodge', player: 2 }])],
+    ['no player', picture((run) => (run.players as unknown[]).pop())],
+    ['no offers', picture((run) => (run.phase = 'levelup'))],
+    ['one offer', picture((run) => Object.assign(run, { phase: 'levelup', offers: [offer(-1)] }))],
+    ['no cards', picture((run) => Object.assign(run, { phase: 'levelup', offers: [offer(-1), offer(-1, [])] }))],
+    ['a card that is not there', picture((run) => Object.assign(run, { phase: 'levelup', offers: [offer(-1), offer(1)] }))],
+    ['time before the start', picture((run) => (run.time = -1))],
+    ['more time than anyone has', picture((run) => (run.time = 1e300))],
+  ];
+  for (const [what, read] of wrong) expect(read, what).toBeNull();
+});
+
 test('each player moves, jumps and dodges only their own cat', () => {
   const d = devices();
   d.frame(5);
@@ -323,6 +346,51 @@ test('a finished Run goes on only when the Host says so', () => {
   d.host.continueEndless();
   d.frame(20);
   expect(d.guest.run).toMatchObject({ phase: 'active', endless: true });
+});
+
+test('a Guest who went away before Endless Mode is waited for', () => {
+  const d = devices();
+  d.host.run.phase = 'victory';
+  d.frame(20);
+  d.guest.interrupt();
+  d.frame(5);
+  d.host.continueEndless();
+  d.frame(20);
+  expect([d.host, d.guest].map((side) => [side.run.phase, side.paused])).toEqual([['active', true], ['active', true]]);
+  expect(d.host.run.time).toBe(0);
+  for (const side of [d.host, d.guest]) side.setReady(true);
+  d.frame(20);
+  expect(d.guest.run.time).toBeGreaterThan(0);
+});
+
+test('the result arrives before the goodbye, even when every other snapshot is lost', () => {
+  const sent: (Record<string, unknown> | ArrayBuffer)[] = [];
+  const wire: Wire = {
+    open: true,
+    backlog: 1e6,
+    send: (m) => void sent.push(m),
+    sendUpdate: (data, surely) => void (surely && sent.push(data.slice().buffer)),
+  };
+  const host = new HostRun(PLAN, wire);
+  const guest = new GuestRun(PLAN, { open: true, backlog: 0, send: () => {}, sendUpdate: () => {} });
+  host.announce();
+  host.tick(1000);
+  const { run } = host;
+  Object.assign(run, { time: 1230, phase: 'victory' });
+  run.waves.bossesBeaten = 1;
+  host.tick(1016);
+  const { length } = sent;
+  for (let now = 1032; now < 3000; now += 16) host.tick(now);
+  // Only what changes the screen is worth repeating.
+  expect(sent).toHaveLength(length);
+  host.quit();
+  for (const m of sent) {
+    if (m instanceof ArrayBuffer) guest.update(m, 1100);
+    else guest.read(m);
+  }
+  expect(guest.over).toBe(true);
+  expect(guest.run).toMatchObject({ phase: 'victory', time: 1230 });
+  expect(guest.run.waves.bossesBeaten).toBe(1);
 });
 
 test('either player ends the Run for both, but never another Run', () => {

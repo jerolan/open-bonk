@@ -390,6 +390,8 @@ function captureMouse(): void {
 
 function pause(focus?: string): void {
   if (!run) return;
+  // The Host may go on from the victory at any moment, but not without this player.
+  if (screen === 'result' && nearby.run && run.canContinue) return nearby.run.interrupt();
   if (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused') return;
   if (nearby.run) {
     nearby.run.interrupt();

@@ -132,6 +132,47 @@ test('an invite opened as a link goes straight to the reply and out of the addre
   await until(guest, (s) => !!s.nearby.lobby?.theirs);
 });
 
+test('two versions of the game do not pair, and say why', async ({ browser }) => {
+  const { host, guest } = await twoDevices(browser);
+  // The Guest's page is the same one with another commit in it.
+  await guest.route('**/assets/*.js', async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const [, commit] = /Open Bonk \$\{[`"']([^`"']+)[`"']\}|Open Bonk ([^`"',]+),/.exec(body)?.filter(Boolean) ?? [];
+    expect(commit).toBeTruthy();
+    await route.fulfill({ response, body: body.replaceAll(commit, 'another') });
+  });
+  await guest.reload();
+  const invite = await createLobby(host);
+  await press(guest, /^Nearby Co-op/);
+  await press(guest, /^Join a Lobby/);
+  await pasteCode(guest, invite);
+  await expect(guest.getByRole('alert')).toContainText('different version');
+  expect((await snapshot(guest)).nearby.phase).toBeNull();
+});
+
+test('a camera that is allowed too late does not bring the screen back', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => {
+    const w = window as unknown as { allow(): void; cameras: MediaStream[] };
+    navigator.mediaDevices.getUserMedia = () =>
+      new Promise((resolve) => {
+        w.allow = () => {
+          w.cameras = [document.createElement('canvas').captureStream()];
+          resolve(w.cameras[0]);
+        };
+      });
+  });
+  await press(page, /^Nearby Co-op/);
+  await press(page, /^Join a Lobby/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Solo Run' })).toBeVisible();
+  await page.evaluate(() => (window as unknown as { allow(): void }).allow());
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('button', { name: 'Solo Run' })).toBeVisible();
+  expect(await camerasOff(page)).toBe(true);
+});
+
 test('without a camera or a connection there is always a way back', async ({ page }) => {
   await page.goto('./');
   const errors = watchErrors(page);

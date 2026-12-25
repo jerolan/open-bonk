@@ -52,6 +52,16 @@ export const share = number('Uint16', 65535);
 /** From -1 to 1. */
 export const lean = number('Int16', 32767);
 
+/** Refuses a message with anything outside of these limits. */
+export const within = (field: Field<number>, least: number, most: number): Field<number> => ({
+  write: field.write,
+  read(p) {
+    const value = field.read(p);
+    if (value < least || value > most) throw new RangeError('out of limits');
+    return value;
+  },
+});
+
 export const bool: Field<boolean> = { write: (p, v) => u8.write(p, +v), read: (p) => u8.read(p) !== 0 };
 
 const turn = number('Int16', 32767 / Math.PI);

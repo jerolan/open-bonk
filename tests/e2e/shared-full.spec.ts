@@ -120,6 +120,8 @@ test('a whole Run on two devices: Upgrades, Chests, a break, the boss, Endless M
   }).toPass({ intervals: [200] });
   await both(pages, (s) => s.run!.endless && s.run!.time > won[0].run!.time + 60, 10 * 60_000);
   await note('endless');
+  // Somebody went down on the way and was helped up, and both devices saw it.
+  for (const seen of log.seen as Seen[]) expect(Math.max(...seen.revives)).toBeGreaterThan(0);
 
   // The Guest turns away and gives up. Both are paid, and start again without new codes.
   await guest.evaluate(() => window.dispatchEvent(new Event('blur')));

@@ -93,24 +93,43 @@ export const chooseAlways = (page: Page, seat: number) =>
     setInterval(() => document.querySelector<HTMLButtonElement>(`[data-pick="${seat}:0"]:not(:disabled)`)?.click(), 250);
   }, seat);
 
-type Wires = { peers: RTCDataChannel[]; mute: boolean };
-/** Lets a test cut or silence the real connections of a page. */
+type Wires = { peers: RTCDataChannel[]; mute: boolean; said: string[]; pictures: number; locks: number };
+/** Lets a test cut, silence or listen to the real connections of a page, and count what keeps its screen on. */
 export async function holdWires(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as Wires;
-    w.peers = [];
+    Object.assign(w, { peers: [], said: [], pictures: 0, locks: 0 });
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: {
+        async request() {
+          w.locks++;
+          const lock = { released: false, release: async () => void (lock.released || ((lock.released = true), w.locks--)) };
+          return lock;
+        },
+      },
+    });
     const create = RTCPeerConnection.prototype.createDataChannel;
     RTCPeerConnection.prototype.createDataChannel = function (...args) {
       const channel = create.apply(this, args);
       w.peers.push(channel);
+      channel.addEventListener('message', ({ data }) => (w.pictures += +(typeof data !== 'string')));
       const { send } = channel;
-      channel.send = (data: never) => void (w.mute || send.call(channel, data));
+      channel.send = (data: never) => {
+        if (typeof data === 'string') w.said.push(data);
+        if (!w.mute) send.call(channel, data);
+      };
       return channel;
     };
   });
   await page.reload();
 }
 export const cut = (page: Page) => page.evaluate(() => (window as unknown as Wires).peers.forEach((c) => c.close()));
+/** What went over the connections of this page, and how many locks keep its screen on. */
+export const wires = (page: Page) =>
+  page.evaluate(() => {
+    const { said, pictures, locks } = window as unknown as Wires;
+    return { said, pictures, locks };
+  });
 export const mute = (page: Page, on: boolean) => page.evaluate((on) => void ((window as unknown as Wires).mute = on), on);
 
 /** Both devices wait for each other. The Host shows a new invite, and the Guest answers it. */

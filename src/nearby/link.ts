@@ -98,10 +98,12 @@ export class PeerLink {
     }
   }
 
-  sendUpdate(data: ArrayBuffer | Uint8Array<ArrayBuffer>): void {
-    if (this.fast?.readyState !== 'open') return;
+  /** Sends data that the next replaces, or that has to arrive `surely` and in order with the messages. */
+  sendUpdate(data: Uint8Array<ArrayBuffer>, surely = false): void {
+    const channel = surely ? this.control : this.fast;
+    if (channel?.readyState !== 'open') return;
     try {
-      this.fast.send(data as ArrayBuffer);
+      channel.send(data);
     } catch {
       // The next update replaces this one.
     }
@@ -142,8 +144,8 @@ export class PeerLink {
     // Both sides know the channels beforehand, so neither has to announce them.
     this.control = pc.createDataChannel('control', { negotiated: true, id: 0 });
     this.fast = pc.createDataChannel('state', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
-    this.fast.binaryType = 'arraybuffer';
     for (const channel of [this.control, this.fast]) {
+      channel.binaryType = 'arraybuffer';
       channel.onopen = () => pc === this.pc && this.opened();
       channel.onclose = () => pc === this.pc && this.finish('lost');
       channel.onmessage = ({ data }) => pc === this.pc && this.receive(data);

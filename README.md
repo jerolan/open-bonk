@@ -3,7 +3,7 @@
 A retro 3D survivorslike for the browser about very serious cats and very strong rats.
 Original code and art; no audio.
 
-**Play it at <https://jerolan.github.io/open-bonk/>** in a desktop browser, alone or with two players on one screen, or alone on a phone held sideways.
+**Play it at <https://jerolan.github.io/open-bonk/>** in a desktop browser, alone or with two players on one screen, or on a phone held sideways, alone or with a partner on a second phone.
 
 ## Play locally
 
@@ -37,6 +37,16 @@ Attacks are automatic.
 In Local Co-op, each player joins with their own device: two controllers, or one controller and the keyboard.
 Stand close to a Downed partner to revive them. Every further revival of the same player takes longer.
 
+## Nearby Co-op
+
+Two devices play one Run together over a direct connection. There is no account and no game server.
+
+1. Put both on the same Wi-Fi, or join one phone's hotspot. Guest networks often keep devices apart.
+2. On one device choose **Nearby Co-op**, then **Create a Lobby**. The other scans its QR code, or opens the copied link.
+3. The first device scans the reply code. Both choose a cat and press **Ready**.
+
+The Host's device runs the game. If the connection breaks, the Run waits, and the same two devices pair again with new codes. If the Host closes the page, the Run is over. Each device keeps its own Sardines.
+
 ## Between Runs
 
 Every 30 seconds survived and every boss beaten pays Sardines, whether the Run is won or lost. They buy Unlocks: other Starting Items and hats, never a stronger cat.
@@ -56,5 +66,6 @@ npm run verify                                  # production build, rules, brows
 - `src/sim` holds the rules. It has no rendering, DOM or device code, and a seed plus inputs reproduces a Run.
 - `src/render`, `src/input` and `src/ui` present the Run and turn devices into inputs.
 - `?seed=7` fixes the layout of enemies. `?speed=8` fast-forwards for regression checks only; it is not evidence of real-time performance.
-- `?report` adds a **Frame report** button to the pause and result screens, for devices without a console. It covers the last minute of play, and copies to the clipboard without sending anything.
+- `?report` adds a **Frame report** button to the pause, result and Nearby Co-op screens, for devices without a console. It covers the last minute of play and the connection, names no addresses or codes, and copies to the clipboard without sending anything.
 - `openBonk.snapshot()` in the browser console reports the Run, GPU resources and frame times.
+- `FULL_RUN=1 npx playwright test shared-full` plays a whole Run on two devices, boss included. It takes over 20 minutes. Set `GAME_URL` to test a published build.

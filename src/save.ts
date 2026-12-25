@@ -27,6 +27,14 @@ export interface Loadout {
   hat: HatId | null;
 }
 
+interface Settled {
+  run: number;
+  sardines: number;
+}
+
+/** More than anybody has open in different tabs. */
+const MOST_SETTLED = 20;
+
 export interface SaveData {
   version: number;
   settings: Settings;
@@ -35,8 +43,8 @@ export interface SaveData {
   unlocks: string[];
   modifiers: ModifierId[];
   loadouts: [Loadout, Loadout];
-  /** What the last shared Run has paid here so far. A page that returns to it only gets the rest. */
-  settled?: { run: number; sardines: number };
+  /** What the last shared Runs have paid here so far, newest last. A page that returns to one only gets the rest. */
+  settled: Settled[];
 }
 
 export type SaveProblem = 'unreadable' | 'unavailable';
@@ -53,6 +61,7 @@ export const freshSave = (calmEffects = false): SaveData => ({
     { cat: 'taiga', item: null, hat: null },
     { cat: 'kobe', item: null, hat: null },
   ],
+  settled: [],
 });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -94,9 +103,9 @@ export function parseSave(text: string, fallback: SaveData): { data: SaveData; d
     return [...new Set(list.filter((v) => take(v, (x) => typeof x === 'string', null) !== null))] as string[];
   };
   const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
-  const settled = take<Record<string, unknown> | null>(raw.settled, (v) => isObject(v) && count(v.run) && count(v.sardines), null);
-  if (settled) data.settled = { run: settled.run as number, sardines: settled.sardines as number };
-  else delete data.settled;
+  // The first release with shared Runs kept only one.
+  const settled = take<unknown[]>(isObject(raw.settled) ? [raw.settled] : raw.settled, Array.isArray, []);
+  data.settled = settled.flatMap((one) => take<Settled | null>(one, (v) => isObject(v) && count(v.run) && count(v.sardines), null) ?? []);
   data.unlocks = strings(raw.unlocks);
   data.modifiers = strings(raw.modifiers).filter((id) => Object.hasOwn(MODIFIERS, id)) as ModifierId[];
 
@@ -115,10 +124,10 @@ export function parseSave(text: string, fallback: SaveData): { data: SaveData; d
 
 /** Pays what a shared Run has earned in all, however often and in whatever order it is reported. */
 export function paySharedRun(data: SaveData, run: number, earned: number): void {
-  const before = data.settled?.run === run ? data.settled.sardines : 0;
+  const before = data.settled.find((s) => s.run === run)?.sardines ?? 0;
   if (earned <= before) return;
-  data.sardines += earned - before;
-  data.settled = { run, sardines: earned };
+  data.sardines = Math.min(Number.MAX_SAFE_INTEGER, data.sardines + earned - before);
+  data.settled = [...data.settled.filter((s) => s.run !== run), { run, sardines: earned }].slice(-MOST_SETTLED);
 }
 
 /** The player's progress and preferences in this browser. The game goes on without storage. */

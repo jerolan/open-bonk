@@ -84,7 +84,7 @@ export const joinScreen = (scanning: boolean, problem: NearbyProblem | null, men
     'Join a Lobby',
     `<div class="pair">${scanning ? picture(true, '') : '<div class="qr blank">No camera picture</div>'}<div>
     <h1>${mending ? 'Connection lost' : 'Scan the invite'}</h1>
-    <p role="status">${mending ? 'Your Run waits. The Host has a new invite. ' : ''}Point the camera at the code on the Host's screen, or paste the invite they sent you.</p>
+    <p role="status">${mending ? 'Your Run waits while the Host keeps the game open: scan or paste their new invite. If they closed or reloaded it, the Run is over, and what you earned is yours.' : "Point the camera at the code on the Host's screen, or paste the invite they sent you."}</p>
     ${notice(problem)}
     <div class="stack">
       ${pasteRow}

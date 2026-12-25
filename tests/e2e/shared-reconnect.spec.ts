@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { until, type Snapshot } from './helpers.ts';
-import { answer, closeDevices, copyCode, cut, device, holdWires, mute, pair, pairAgain, pasteCode, press, sayReady, snapshot, startShared, takeCard, twoDevices } from './nearby.ts';
+import { answer, closeDevices, copyCode, createLobby, cut, device, holdWires, mute, pair, pairAgain, pasteCode, press, sayReady, snapshot, startShared, takeCard, twoDevices, wires } from './nearby.ts';
 
 closeDevices();
 
@@ -41,6 +41,16 @@ test('a lost connection stops both, and the same Guest pairs again and goes on',
     expect(builds(s)).toEqual(builds(held));
   }
   await guest.keyboard.up('w');
+  // The new connection keeps the screen on instead of the old one, not as well.
+  for (const page of pages) expect((await wires(page)).locks).toBe(1);
+  await guest.keyboard.press('Escape');
+  await expect(async () => {
+    if ((await snapshot(guest)).run) await guest.getByRole('button', { name: /^End Run/ }).click({ timeout: 500 });
+    expect((await snapshot(guest)).run).toBeUndefined();
+  }).toPass({ intervals: [200] });
+  await press(guest, 'Leave');
+  await until(guest, (s) => s.screen === 'title');
+  expect((await wires(guest)).locks).toBe(0);
   expect(errors.flat()).toEqual([]);
 });
 
@@ -84,6 +94,7 @@ test('a reloaded Guest returns to the same Level-up, and nobody else can take th
   test.setTimeout(180_000);
   const { host, guest, errors } = await twoDevices(browser, './?seed=3&speed=4');
   const pages = [host, guest];
+  await holdWires(guest);
   await pair(host, guest);
   await press(guest, 'Next cat');
   await until(host, (s) => s.nearby.lobby!.theirs!.loadout.cat !== 'taiga');
@@ -94,11 +105,25 @@ test('a reloaded Guest returns to the same Level-up, and nobody else can take th
 
   // A stranger answers the new invite first.
   const stranger = await device(browser);
+  await holdWires(stranger);
   await pasteCode(host, await answer(stranger, await copyCode(host)));
   await expect(stranger.getByRole('alert')).toContainText('nobody else can join');
   await expect(host.getByRole('alert')).toContainText('not the Guest of this Run');
   await until(host, (s) => s.nearby.mending && s.nearby.phase === 'waiting');
   expect((await snapshot(stranger)).run).toBeUndefined();
+  // Not even a glimpse of the Run.
+  expect((await wires(stranger)).pictures).toBe(0);
+
+  // The Guest scans the wrong Lobby first. That Host learns nothing that would let it take the place.
+  const { run, key } = await guest.evaluate(() => JSON.parse(localStorage.getItem('open-bonk/partner')!) as { run: number; key: string });
+  const other = await device(browser);
+  await pasteCode(other, await answer(guest, await createLobby(other)));
+  await until(guest, (s) => !!s.nearby.lobby?.theirs, 30_000);
+  const { said } = await wires(guest);
+  expect(said.length).toBeGreaterThan(0);
+  expect(said.join()).not.toContain(key);
+  expect(said.join()).not.toContain(String(run));
+  await press(guest, 'Leave');
 
   await pasteCode(host, await answer(guest, await copyCode(host)));
   const back = await both(pages, (s) => s.screen === 'paused' && !!s.run && s.nearby.phase === 'open', 30_000);

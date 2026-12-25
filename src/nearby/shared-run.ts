@@ -15,8 +15,8 @@ export interface Wire {
   readonly backlog: number;
   /** Arrives once and in order. */
   send(message: Message): void;
-  /** Arrives late, twice, out of order or never. */
-  sendUpdate(data: Uint8Array<ArrayBuffer>): void;
+  /** Arrives late, twice, out of order or never, unless it must arrive `surely`: then like a message. */
+  sendUpdate(data: Uint8Array<ArrayBuffer>, surely?: boolean): void;
 }
 
 /** Everything both sides need to set up the same Run. */
@@ -129,11 +129,11 @@ abstract class Shared {
     this.wire.send({ t, run: this.plan.id, ...more });
   }
 
-  protected transmit(data: Uint8Array<ArrayBuffer>, now: number): void {
+  protected transmit(data: Uint8Array<ArrayBuffer>, now: number, surely = false): void {
     this.sentAt = now;
     this.traffic.sent++;
     this.traffic.largest = Math.max(this.traffic.largest, data.byteLength);
-    this.wire.sendUpdate(data);
+    this.wire.sendUpdate(data, surely);
   }
 
   /** Only something newer than all before it may change anything. */
@@ -162,6 +162,7 @@ export class HostRun extends Shared {
     const { id: run, ...plan } = this.plan;
     this.wire.send({ t: 'run', run, ...plan });
     this.hold();
+    this.lastShown = '';
   }
 
   override detach(): void {
@@ -239,10 +240,11 @@ export class HostRun extends Shared {
   tick(now: number): void {
     const { run } = this;
     const shown = `${run.phase} ${run.level} ${run.offers.map((o) => o.picked).join()}`;
-    if (shown === this.lastShown && now - this.sentAt < (this.playing ? SNAPSHOT_MS : IDLE_MS)) return;
-    if (this.wire.backlog > MAX_BACKLOG) return;
+    // Another screen, such as the result, has to come through before anything that is said about it.
+    const surely = shown !== this.lastShown;
+    if (!surely && (now - this.sentAt < (this.playing ? SNAPSHOT_MS : IDLE_MS) || this.wire.backlog > MAX_BACKLOG)) return;
     this.lastShown = shown;
-    this.transmit(writeSnapshot(run, { run: this.plan.id, seq: ++this.seq, news: this.news.slice(0, MOST_NEWS), sparks: this.sparks }), now);
+    this.transmit(writeSnapshot(run, { run: this.plan.id, seq: ++this.seq, news: this.news.slice(0, MOST_NEWS), sparks: this.sparks }), now, surely);
     this.sparks = [];
   }
 

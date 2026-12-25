@@ -4,7 +4,7 @@ import { LOOT, type LootItem } from '../sim/loot.ts';
 import type { Run, RunPhase } from '../sim/run.ts';
 import type { DiscoveryMoment, Enemy, EnemyAct, EnemyId, EvolutionId, HazardKind, PassiveId, Player, RunEvent, Shot, ShotLook, UpgradeId, WaveMoment, WeaponId } from '../sim/types.ts';
 import { createWeapon, deriveStats } from '../sim/upgrades.ts';
-import { angle, bool, f32, f64, i16, i8, lean, list, maybe, meters, oneOf, pack, seconds, share, struct, u16, u32, u8, unpack, type Field } from './packet.ts';
+import { angle, bool, f32, f64, i16, i8, lean, list, maybe, meters, oneOf, pack, seconds, share, struct, u16, u32, u8, unpack, within, type Field } from './packet.ts';
 
 const names = <T extends string>(all: Record<T, unknown>) => Object.keys(all) as T[];
 
@@ -20,6 +20,8 @@ const lootItem: Field<LootItem> = {
   },
 };
 const enemyId = oneOf<EnemyId>(names(ENEMIES));
+/** One of the two players. */
+const seat = within(u8, 0, 1);
 const place = { x: meters, y: meters, z: meters };
 
 /** Only drives idle motion after the first moments, so a long life may repeat itself. */
@@ -96,22 +98,22 @@ const DISCOVERY = struct({
 
 type EventOf<T extends RunEvent['type']> = Omit<Extract<RunEvent, { type: T }>, 'type'>;
 const EVENTS: { [T in RunEvent['type']]: Field<EventOf<T>> } = {
-  slash: struct({ player: u8, ...place, angle, arc: f32, reach: f32 }),
+  slash: struct({ player: seat, ...place, angle, arc: f32, reach: f32 }),
   hit: struct({ ...place, amount: f32, crit: bool }),
   kill: struct({ ...place, enemy: enemyId }),
-  pickup: struct({ player: u8, ...place }),
-  hurt: struct({ player: u8, amount: f32 }),
-  jump: struct({ player: u8 }),
-  dodge: struct({ player: u8 }),
-  downed: struct({ player: u8 }),
-  revived: struct({ player: u8 }),
-  blast: struct({ source: upgrade, player: u8, ...place, reach: f32 }),
+  pickup: struct({ player: seat, ...place }),
+  hurt: struct({ player: seat, amount: f32 }),
+  jump: struct({ player: seat }),
+  dodge: struct({ player: seat }),
+  downed: struct({ player: seat }),
+  revived: struct({ player: seat }),
+  blast: struct({ source: upgrade, player: seat, ...place, reach: f32 }),
   wave: struct({ what: oneOf<WaveMoment>(['bunnies', 'toadstools', 'bears', 'stampede', 'siege', 'boss-soon', 'boss']) }),
   burst: struct({ kind: oneOf<HazardKind>(['spore', 'stomp', 'dust']), ...place, reach: f32 }),
   levelup: struct({ level: u16 }),
-  evolved: struct({ player: u8, id: evolution }),
-  discovery: struct({ what: oneOf<DiscoveryMoment>(['chest', 'gong', 'pack-beaten', 'nap']), player: i8, ...place }),
-  reward: struct({ player: u8, item: lootItem, stacks: u16 }),
+  evolved: struct({ player: seat, id: evolution }),
+  discovery: struct({ what: oneOf<DiscoveryMoment>(['chest', 'gong', 'pack-beaten', 'nap']), player: within(i8, -1, 1), ...place }),
+  reward: struct({ player: seat, item: lootItem, stacks: u16 }),
 };
 const eventType = oneOf(names(EVENTS));
 const EVENT: Field<RunEvent> = {
@@ -127,13 +129,15 @@ const EVENT: Field<RunEvent> = {
 
 export const MOST_NEWS = 32;
 export const MOST_SPARKS = 64;
+/** Ten days. Sardines are paid for time, so not even a broken Host may claim more. */
+const MOST_SECONDS = 864_000;
 
 /** Everything the Guest shows, in one message that replaces the one before. */
 const SNAPSHOT = struct({
   run: u32,
   seq: u32,
   phase: oneOf<RunPhase>(['active', 'levelup', 'defeat', 'victory']),
-  time: f64,
+  time: within(f64, 0, MOST_SECONDS),
   xp: f64,
   progress: f64,
   level: u16,
@@ -179,7 +183,14 @@ export function writeSnapshot(run: Run, head: SnapshotHead): Uint8Array<ArrayBuf
   });
 }
 
-export const readSnapshot = (data: ArrayBuffer): Snapshot | null => unpack(SNAPSHOT, data);
+export function readSnapshot(data: ArrayBuffer): Snapshot | null {
+  const s = unpack(SNAPSHOT, data);
+  return s && isPossible(s) ? s : null;
+}
+
+/** Whether the parts fit together: both players are there, and a Level-up has cards for each. */
+const isPossible = ({ phase, players, offers }: Snapshot): boolean =>
+  players.length === 2 && (phase !== 'levelup' || offers.length === 2) && offers.every(({ picked, options }) => options.length > 0 && picked >= -1 && picked < options.length);
 
 /** Anything that moved further than this between snapshots was put somewhere else. */
 const JUMP = 6;

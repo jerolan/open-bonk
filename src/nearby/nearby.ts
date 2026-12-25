@@ -197,7 +197,7 @@ export class Nearby {
       this.greeted = link;
       this.camera.stop();
       this.problem = null;
-      if (!link.isHost) link.send({ t: 'hello', ...this.pass });
+      if (!link.isHost) link.send({ t: 'hello' });
     }
     if (link.phase === 'closed') {
       this.camera.stop();
@@ -210,12 +210,17 @@ export class Nearby {
     this.render();
   }
 
-  /** The Host decides who may come in: anybody into a new Lobby, but only its own Guest into a waiting Run. */
+  /**
+   * The Host decides who may come in: anybody into a new Lobby, but only its own Guest into
+   * a waiting Run. It asks for that Run, so the Guest shows the pass to no other Host.
+   */
   private meet(m: Record<string, unknown>): void {
     const { run } = this;
     const link = this.link!;
-    if (link.isHost && m.t === 'hello') {
-      if (run && (m.run !== run.plan.id || m.key !== this.key)) {
+    if (!link.isHost && m.t === 'who') return link.send({ t: 'pass', key: this.pass?.run === m.run ? this.pass?.key : '' });
+    if (link.isHost && run && m.t === 'hello') return link.send({ t: 'who', run: run.plan.id });
+    if (link.isHost && m.t === (run ? 'pass' : 'hello')) {
+      if (run && m.key !== this.key) {
         this.hangUp('refused');
         this.problem = 'other_guest';
         return this.connect();
@@ -286,7 +291,7 @@ export class Nearby {
     this.game.play(run);
   }
 
-  /** The connection as the Run sees it, whichever one that is by then. */
+  /** The connection as the Run sees it, whichever one that is by then. Nothing leaves before both know who is there. */
   private readonly wire: Wire = ((nearby: Nearby) => ({
     get open() {
       return nearby.met && nearby.link?.phase === 'open';
@@ -294,8 +299,8 @@ export class Nearby {
     get backlog() {
       return nearby.link?.backlog ?? 0;
     },
-    send: (m) => nearby.link?.send(m),
-    sendUpdate: (data) => nearby.link?.sendUpdate(data),
+    send: (m) => nearby.met && nearby.link?.send(m),
+    sendUpdate: (data, surely) => nearby.met && nearby.link?.sendUpdate(data, surely),
   }))(this);
 
   /** Reads a code from the camera, a link or the clipboard. Returns whether it was the right one. */
@@ -333,6 +338,8 @@ export class Nearby {
         () => this.game.overlay.querySelector('video'),
         (text) => this.use(text),
       );
+      // The player may have left while the browser was asking.
+      if (this.place === 'closed') return;
       if (problem) this.problem = problem;
     }
     this.render('scan');
@@ -477,8 +484,10 @@ export class Nearby {
 
   private async stayAwake(): Promise<void> {
     try {
-      this.awake = await navigator.wakeLock?.request('screen');
-      if (!this.link) await this.awake?.release();
+      const lock = await navigator.wakeLock?.request('screen');
+      if (!lock) return;
+      if (this.link && (!this.awake || this.awake.released)) this.awake = lock;
+      else await lock.release();
     } catch {
       // The screen may turn off; the connection then waits for it.
     }

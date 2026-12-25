@@ -123,6 +123,28 @@ describe('save', () => {
     expect(data).toMatchObject({ sardines: 70, unlocks: ['hat:crown'], settings: { invertY: true } });
   });
 
+  it('pays two shared Runs in two tabs once each', () => {
+    const store = storage();
+    const [one, two] = [open(store), open(store)];
+    for (const [file, run, earned] of [[one, 7, 10], [two, 8, 5], [one, 7, 11], [two, 8, 5]] as const) file.update((data) => paySharedRun(data, run, earned));
+    expect(open(store).data.sardines).toBe(16);
+  });
+
+  it('remembers what the release before this one paid', () => {
+    const file = open(storage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), sardines: 9, settled: { run: 7, sardines: 4 } }) }));
+    file.update((data) => paySharedRun(data, 7, 6));
+    expect(file.data.sardines).toBe(11);
+    expect(file.problem).toBeNull();
+  });
+
+  it('never pays more than the save can hold', () => {
+    const store = storage();
+    const file = open(store);
+    file.update((data) => (data.sardines = Number.MAX_SAFE_INTEGER - 1));
+    file.update((data) => paySharedRun(data, 7, 1e6));
+    expect(open(store).data.sardines).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
   it('pays a shared Run once even if the write failed at first', () => {
     const store = storage();
     const file = open(store);
@@ -139,7 +161,7 @@ describe('save', () => {
   it('forgets a damaged note about a shared Run, and nothing else', () => {
     const { data } = open(storage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), sardines: 9, settled: { run: 7, sardines: -1 } }) }));
     expect(data.sardines).toBe(9);
-    expect(data.settled).toBeUndefined();
+    expect(data.settled).toEqual([]);
   });
 
   it('goes on in memory when the browser refuses storage', () => {

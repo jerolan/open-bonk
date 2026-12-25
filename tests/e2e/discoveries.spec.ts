@@ -108,7 +108,11 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
         await cdp.detach();
         await expect(page.locator('.thumb.buy')).toBeVisible();
       }
-      await expect(prompt).toContainText(device === 'keyboard' ? 'F · Buy' : device === 'touch' ? 'Buy' : 'Y · Buy');
+      // XP still in flight can open a Level-up, which pauses the Run and hides the offer.
+      await expect.poll(async () => {
+        if (device !== 'keyboard' && device !== 'touch') await play();
+        return prompt.textContent();
+      }).toContain(device === 'keyboard' ? 'F · Buy' : device === 'touch' ? 'Buy' : 'Y · Buy');
     };
     const buy = () => coop ? bothBuy(page) : device === 'keyboard' ? page.keyboard.press('f') :
       device === 'touch' ? page.locator('.thumb.buy').tap() : tap(page, 0, Y);
@@ -164,6 +168,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       await until(page, s => s.screen === 'playing');
       expect((await snapshot(page)).run!.purchases).toBe(0);
     }
+    const { level } = (await snapshot(page)).run!;
     await buy();
     await expect(page.locator('.toast.loot')).toHaveCount(coop ? 2 : 1);
     const bought = (await snapshot(page)).run!;
@@ -176,13 +181,14 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       await expect(toast).toContainText(item.effect);
       if (device === 'keyboard') expect(item.id).toBe('ripple');
     }
-    expect(bought.phase).toBe('active');
+    // Buying never pauses the Run; only XP that lands meanwhile may.
+    expect(bought.phase).toBe(bought.level > level ? 'levelup' : 'active');
     expect(bought.purchases).toBe(1);
     expect(bought.currency).toBe(bought.kills - price);
     expect(bought.discoveries[index].done).toBe(true);
     await expect(page.locator('.thumb.buy')).toBeHidden();
     await page.screenshot({ path: `test-results/${device}-bought.png` });
-    await until(page, (s) => s.run!.time > bought.time);
+    await expect.poll(async () => (await play()).run!.time).toBeGreaterThan(bought.time);
     if (legendary) {
       expect(bought.players[0].loot.quill).toBe(1);
       // At 4x speed a screenshot round trip can miss the entire volley.

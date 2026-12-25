@@ -182,7 +182,7 @@ export class Hud {
     el.innerHTML = html;
     el.dataset.left = String(TOAST_SECONDS);
     root.append(el);
-    while (root.children.length > 3) root.firstElementChild!.remove();
+    while (root.children.length > 3) (root.querySelector('.toast:not(.warning):not(.loot)') ?? root.querySelector('.toast:not(.warning)') ?? root.firstElementChild)!.remove();
   }
 
   private showBuild(panel: PlayerPanel, p: Player): void {
@@ -195,7 +195,6 @@ export class Hud {
     if (owned.length) {
       const summary = document.createElement('li');
       summary.className = 'loot-count';
-      summary.title = owned.map(({ id, name }) => `${name} ×${p.loot[id]}`).join(' · ');
       summary.textContent = `Loot ${owned.length}`;
       panel.build.append(summary);
     }
@@ -206,7 +205,7 @@ export class Hud {
     if (panel) panel.hurtLevel = 1;
   }
 
-  update(run: Run, views: readonly ViewAngles[], dt: number, owners: readonly (DeviceId | null)[]): void {
+  update(run: Run, views: readonly ViewAngles[], dt: number, owners: readonly (DeviceId | null)[], firstOffer: ReturnType<Run['discoveries']['offer']>): void {
     if (!this.panels.length) return;
     setText(this.clockText!, clock(run.time));
     setText(this.tallyText!, `${run.kills} bonked${owners[0] === TOUCH ? '\n' : ' · '}Run Currency: ${run.currency}`);
@@ -226,7 +225,7 @@ export class Hud {
       panel.downed.hidden = !p.downed || run.phase !== 'active';
       panel.revival.style.transform = `scaleX(${p.revival})`;
       this.showBuild(panel, p);
-      const offer = run.discoveries.offer(p);
+      const offer = i === 0 ? firstOffer : run.discoveries.offer(p);
       panel.offer.hidden = !offer;
       if (offer) {
         panel.finder.hidden = true;

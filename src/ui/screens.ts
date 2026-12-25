@@ -2,6 +2,7 @@ import { deviceName, KEYBOARD } from '../input/devices.ts';
 import type { PlayerSlots } from '../input/slots.ts';
 import { CHARACTERS, WEAPONS } from '../sim/content.ts';
 import type { Loadout, SaveData, SaveProblem } from '../save.ts';
+import { LOOT } from '../sim/loot.ts';
 import type { Run } from '../sim/run.ts';
 import type { CharacterId, WeaponId } from '../sim/types.ts';
 import { HATS, UNLOCKS, type Reward } from '../unlocks.ts';
@@ -94,13 +95,20 @@ export function pauseScreen(slots: PlayerSlots, run: Run): string {
         slots.owners.length > 1 ? 'Reconnect it and press <kbd>A</kbd>, or press <kbd>Enter</kbd> to use the keyboard.' : 'Reconnect it, or go on with what you have at hand.'
       }</p>`
     : '';
-  return `<div class="scrim"></div><div class="center panel" role="dialog" aria-label="Paused"><h1>Paused</h1>${notice}${activeChallenges(run.modifiers)}
+  const loot = run.players.map((p, i) => {
+    const items = LOOT.filter(item => p.loot[item.id]);
+    if (!items.length) return '';
+    return `<section><h2>P${i + 1} · ${CHARACTERS[p.character].name}</h2>
+      <ul aria-label="Player ${i + 1} loot">${items.map(item =>
+        `<li><b>${item.name} ×${p.loot[item.id]}</b> ${item.effect}</li>`).join('')}</ul></section>`;
+  }).join('');
+  return `<div class="scrim"></div><div class="center panel paused" role="dialog" aria-label="Paused"><h1>Paused</h1>${notice}${activeChallenges(run.modifiers)}
     <div class="stack">
       <button class="btn primary" data-action="resume">${missing ? 'Continue anyway' : 'Resume'}</button>
       <button class="btn" data-action="settings">Settings</button>
       <button class="btn" data-action="restart">Restart Run</button>
       <button class="btn" data-action="quit">Quit to title</button>
-    </div></div>`;
+    </div>${loot ? `<div class="loot-list" tabindex="0" role="region" aria-label="Loot Items">${loot}</div>` : ''}</div>`;
 }
 
 const tally = (run: Run) => `<dl class="tally"><dt>Survived</dt><dd>${clock(run.time)}</dd><dt>Bonked</dt><dd>${run.kills}</dd><dt>Level</dt><dd>${run.level}</dd>${

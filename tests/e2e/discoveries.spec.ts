@@ -73,9 +73,17 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       await page.screenshot({ path: 'test-results/legendary-finder.png' });
     }
     await approach(page, index);
-    const play = async () => {
+    let pickedWithBuy = false;
+    const play = async (price = Infinity) => {
       const s = await snapshot(page);
-      if (s.screen === 'levelup') {
+      if (device === 'keyboard' && s.screen === 'levelup' && s.run!.currency >= price) {
+        // An F tap and a mouse choice in the same frame must leave no gameplay press behind.
+        await page.evaluate(() => {
+          for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyF' }));
+          document.querySelector<HTMLButtonElement>('[data-pick="0:0"]')!.click();
+        });
+        pickedWithBuy = true;
+      } else if (s.screen === 'levelup') {
         for (const [i, o] of s.run!.offers.entries()) if (o.picked < 0) await tap(page, i, A);
       }
       return s;
@@ -114,13 +122,48 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
     expect(refused.purchases).toBe(0);
     expect(refused.currency).toBe(refused.kills);
     await expect.poll(async () => {
-      const s = await play();
+      const s = await play(price);
       // Keep the jump demo clear of the opening XP pauses.
-      return s.screen === 'playing' && s.run!.currency >= price && (!legendary || s.run!.level >= 5);
+      return (device !== 'keyboard' || pickedWithBuy) && s.screen === 'playing' && s.run!.currency >= price && (!legendary || s.run!.level >= 5);
     }, { timeout: 85000, intervals: [100] }).toBe(true);
+    expect((await snapshot(page)).run!.purchases).toBe(0);
     await select();
     const ready = new RegExp(`Buy .+\\s*·\\s*${price}$`);
     await expect(page.locator('.offer:visible')).toHaveText(coop ? [ready, ready] : [ready]);
+    if (device === 'pad') {
+      // Pause and Buy in the same sample. A release behind the menu must not spend on Resume.
+      await hold(page, 0, { buttons: [9, Y] });
+      await until(page, s => s.screen === 'paused');
+      await hold(page, 0, {});
+      await page.getByRole('button', { name: 'Resume' }).click();
+      await until(page, s => s.screen === 'playing');
+      expect((await snapshot(page)).run!.purchases).toBe(0);
+    }
+    if (device === 'touch') {
+      await page.locator('.thumb.buy').evaluate(button => {
+        for (const type of ['pointerdown', 'pointercancel']) button.dispatchEvent(new PointerEvent(type, { pointerId: 42, pointerType: 'touch' }));
+      });
+      const now = (await snapshot(page)).run!.time;
+      await until(page, s => s.run!.time > now);
+      expect((await snapshot(page)).run!.purchases).toBe(0);
+      await page.setViewportSize({ width: 320, height: 640 });
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await page.keyboard.press('f');
+      await page.setViewportSize({ width: 640, height: 320 });
+      await expect(page.getByRole('alertdialog')).toBeHidden();
+      await page.getByRole('button', { name: 'Resume' }).tap();
+      await until(page, s => s.screen === 'playing');
+      expect((await snapshot(page)).run!.purchases).toBe(0);
+    }
+    if (device === 'keyboard') {
+      await page.evaluate(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+        window.dispatchEvent(new Event('blur'));
+      });
+      await page.getByRole('button', { name: 'Resume' }).click();
+      await until(page, s => s.screen === 'playing');
+      expect((await snapshot(page)).run!.purchases).toBe(0);
+    }
     await buy();
     await expect(page.locator('.toast.loot')).toHaveCount(coop ? 2 : 1);
     const bought = (await snapshot(page)).run!;
@@ -161,6 +204,16 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       expect(volley.run.players[0].grounded).toBe(false);
       expect(volley.run.shots).toBeGreaterThanOrEqual(8);
       await writeFile('test-results/sky-quill.png', Buffer.from(volley.image.split(',')[1], 'base64'));
+    }
+    if (device === 'touch' || device === 'coop') {
+      await page.keyboard.press('p');
+      const paused = page.getByRole('dialog', { name: 'Paused' });
+      for (const [i, p] of bought.players.entries()) {
+        const item = LOOT.find(item => p.loot[item.id] === 1)!;
+        const list = paused.getByRole('list', { name: `Player ${i + 1} loot` });
+        await expect(list).toContainText(`${item.name} ×1`);
+        await expect(list).toContainText(item.effect);
+      }
     }
     expect(errors).toEqual([]);
   });

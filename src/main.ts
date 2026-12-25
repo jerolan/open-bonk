@@ -359,7 +359,11 @@ function updatePause(sampled: Sampled): void {
   // The keyboard always works the menu, even when both players use controllers.
   const controls = merge([slots.owned(sampled), sampled.get(KEYBOARD)!]);
   if (controls.menu || controls.back) goBack();
-  else menu.navigate(controls);
+  else {
+    const loot = overlay.querySelector<HTMLElement>('.loot-list');
+    if (loot && controls.navX) loot.scrollBy(0, controls.navX * loot.clientHeight * 0.8);
+    else menu.navigate(controls);
+  }
 }
 
 function showLevelUp(active: Run): void {
@@ -598,9 +602,10 @@ function frame(now: number): void {
   const touchPlays = !!run && slots.owners[0] === TOUCH;
   document.body.classList.toggle('touch-play', touchPlays);
   const me = run?.players[0];
-  touchControls.update(touchPlays && screen === 'playing', me ? 1 - Math.min(1, me.dodgeCooldown / me.stats.dodgeCooldown) : 1, !!(touchPlays && me && run?.discoveries.offer(me)));
+  const offer = run && me ? run.discoveries.offer(me) : undefined;
+  touchControls.update(touchPlays && screen === 'playing', me ? 1 - Math.min(1, me.dodgeCooldown / me.stats.dodgeCooldown) : 1, !!offer);
   if (run) {
-    hud.update(run, views, dt, slots.owners);
+    hud.update(run, views, dt, slots.owners, offer);
     renderer.renderRun(run, views, screen === 'playing' ? accumulator / STEP : 1, screen === 'paused' || screen === 'levelup' ? 0 : dt);
   } else {
     renderer.renderShowcase(dt);

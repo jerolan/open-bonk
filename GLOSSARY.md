@@ -75,10 +75,19 @@ A transformed **Weapon** obtained by combining it with a compatible **Passive** 
 Spendable currency earned from enemy defeats during a **Run**, shared in **Local Co-op** and lost when that Run ends. Distinct from **Experience** and **Sardines**.
 
 **Chest**:
-An exploration reward that a player deliberately purchases with **Run Currency**. Approaching it does not open it or spend currency.
+An exploration reward that a player deliberately purchases with **Run Currency**. Approaching it does not open it or spend currency. A purchase spends the shared balance once and grants an independent reward to each player in **Local Co-op**.
 
 **Loot Item**:
 A randomized exploration reward acquired by opening a **Chest** that expands or transforms a character's **Build**, distinct from **Weapons** and **Passives** earned through **Level-up**.
 
 **Rarity**:
-A tier of a **Loot Item**: Common, Rare, Epic, or Legendary. Greater rarity represents more powerful or transformative loot. It is not a tier of **Weapons** or **Passives**.
+An intrinsic tier of a **Loot Item**: Common, Rare, Epic, or Legendary. The same Loot Item does not come in several rarities. Greater rarity represents more powerful or transformative loot. It is not a tier of **Weapons** or **Passives**.
+
+**Random Chest**:
+A **Chest** that grants randomly selected **Loot Items**, with no guaranteed rarity. A chest unlocked by a gong encounter has improved rarity odds.
+
+**Legendary Chest**:
+A rare **Chest** that guarantees a Legendary **Loot Item** to its recipients. A **Run** need not contain one.
+
+**Loot Stack**:
+An additional copy of the same **Loot Item** in a character's **Build**. How copies accumulate is defined by that Loot Item; loot does not consume a global slot limit.

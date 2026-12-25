@@ -85,7 +85,7 @@ function enter(next: Screen): void {
     keyboard.clearPresses();
     frames.interrupt();
   }
-  report?.offer(next === 'paused' || next === 'result');
+  report?.offer(next === 'paused' || next === 'result' || next === 'nearby');
 }
 
 // --- Screens ----------------------------------------------------------------
@@ -852,7 +852,7 @@ const diagnostics = {
       hazards: run.hazards.map(({ kind, x, z, radius, age, total }) => ({ kind, x, z, radius, left: total - age })),
       gems: run.gems.length,
       shots: run.shots.length,
-      discoveries: run.discoveries.list.map(({ id, kind, x, z, chest, progress, pack, done }) => ({ id, kind, x, z, fromGong: !!chest?.fromGong, progress, pack, done })),
+      discoveries: run.discoveries.list.map(({ id, kind, x, z, chest, progress, pack, done }) => ({ id, kind, x, z, chest: chest?.name, fromGong: !!chest?.fromGong, progress, pack, done })),
       players: run.players.map((p) => ({
         x: p.x,
         y: p.y,
@@ -872,15 +872,21 @@ const diagnostics = {
 };
 export type Diagnostics = typeof diagnostics;
 
-function writeReport(): string {
-  const { frames: f, run: r, canvas: size, detail, slots: owners, save: saved } = diagnostics.snapshot();
-  if (!r) return '';
-  const steps = f.detail.min === f.detail.max ? `${f.detail.min}` : `${f.detail.min} to ${f.detail.max}`;
-  return `Open Bonk ${__COMMIT__}, ${new Date().toISOString()}
-${navigator.userAgent}
-Screen ${window.screen.width}x${window.screen.height} @${devicePixelRatio}, window ${innerWidth}x${innerHeight}, canvas ${size.join('x')}, touch points ${navigator.maxTouchPoints}
+type Shown = ReturnType<Diagnostics['snapshot']>;
 
-Run: seed ${r.seed}, speed ${speed}x, ${r.players[seats[0]].character}, played by ${owners.join(' and ')}
+/** Everything a player may pass on: how the game ran here, but no codes, addresses or names. */
+function writeReport(): string {
+  const now = diagnostics.snapshot();
+  const { role, breaks } = now.nearby;
+  const device = `Open Bonk ${__COMMIT__}, ${new Date().toISOString()}
+${navigator.userAgent}
+Screen ${window.screen.width}x${window.screen.height} @${devicePixelRatio}, window ${innerWidth}x${innerHeight}, canvas ${now.canvas.join('x')}, touch points ${navigator.maxTouchPoints}`;
+  return [device, now.run && describePlay(now, now.run), (role || breaks.count) && describeLink(now.nearby)].filter(Boolean).join('\n\n');
+}
+
+function describePlay({ frames: f, detail, slots: owners, save: saved }: Shown, r: NonNullable<Shown['run']>): string {
+  const steps = f.detail.min === f.detail.max ? `${f.detail.min}` : `${f.detail.min} to ${f.detail.max}`;
+  return `Run: seed ${r.seed}, speed ${speed}x, ${r.players[seats[0]].character}, played by ${owners.join(' and ')}
 At ${clock(r.time)}: ${r.phase}${r.endless ? ' (Endless)' : ''}, level ${r.level}, bosses beaten ${r.bossesBeaten}, ${r.enemies} enemies, ${saved.sardines} Sardines saved
 Graphics: ${saved.settings.quality}, detail step ${detail} (0 is full)
 
@@ -890,6 +896,17 @@ ${f.fps} FPS
 Frame ms: p50 ${f.interval.p50}, p95 ${f.interval.p95}, p99 ${f.interval.p99}, max ${f.interval.max}
 Work ms: p50 ${f.work.p50}, p95 ${f.work.p95}, p99 ${f.work.p99}, max ${f.work.max}
 Over 17.67 ms: ${(f.overBudget * 100).toFixed(2)}%`;
+}
+
+function describeLink({ role, phase, end, route, problem, trip, sent, received, breaks, run: shared }: Shown['nearby']): string {
+  const range = (s: typeof trip) => (s ? `p50 ${s.p50}, p95 ${s.p95}, max ${s.max}` : 'not measured');
+  return `Nearby: ${role ?? 'not connected'}, ${phase ?? 'no link'}${end ? ` (${end})` : ''}, route ${route || 'unknown'}, problem ${problem ?? 'none'}
+Connections broken in a Run: ${breaks.count}${breaks.last ? `, last ${breaks.last}` : ''}
+Last ${trip?.samples ?? 0} s of this connection, with pauses
+Round trip ms: ${range(trip)}
+Sent kbit/s: ${range(sent)}
+Received kbit/s: ${range(received)}${shared ? `
+Updates: ${shared.sent} sent, ${shared.received} received, ${shared.ignored} old or unreadable, largest sent ${shared.largest} bytes` : ''}`;
 }
 Object.assign(window, { openBonk: diagnostics });
 

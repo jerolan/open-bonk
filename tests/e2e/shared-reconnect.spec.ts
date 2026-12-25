@@ -1,41 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { until, type Snapshot } from './helpers.ts';
-import { answer, closeDevices, copyCode, device, pair, pasteCode, press, sayReady, snapshot, startShared, takeCard, twoDevices } from './nearby.ts';
+import { answer, closeDevices, copyCode, cut, device, holdWires, mute, pair, pairAgain, pasteCode, press, sayReady, snapshot, startShared, takeCard, twoDevices } from './nearby.ts';
 
 closeDevices();
 
 const both = (pages: Page[], check: (s: Snapshot) => boolean, timeout?: number) => Promise.all(pages.map((p) => until(p, check, timeout)));
 const builds = (s: Snapshot) => s.run!.players.map(({ character, weapons, passives, loot }) => ({ character, weapons, passives, loot }));
-
-type Wires = { peers: RTCDataChannel[]; mute: boolean };
-/** Lets a test cut or silence the real connections of a page. */
-async function holdWires(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const w = window as unknown as Wires;
-    w.peers = [];
-    const create = RTCPeerConnection.prototype.createDataChannel;
-    RTCPeerConnection.prototype.createDataChannel = function (...args) {
-      const channel = create.apply(this, args);
-      w.peers.push(channel);
-      const { send } = channel;
-      channel.send = (data: never) => void (w.mute || send.call(channel, data));
-      return channel;
-    };
-  });
-  await page.reload();
-}
-const cut = (page: Page) => page.evaluate(() => (window as unknown as Wires).peers.forEach((c) => c.close()));
-const mute = (page: Page, on: boolean) => page.evaluate((on) => void ((window as unknown as Wires).mute = on), on);
-
-/** Both devices wait for each other. The Host shows a new invite, and the Guest answers it. */
-async function pairAgain(host: Page, guest: Page): Promise<void> {
-  await until(host, (s) => s.nearby.phase === 'waiting');
-  await until(guest, (s) => s.nearby.mending);
-  await pasteCode(guest, await copyCode(host));
-  await until(guest, (s) => s.nearby.phase === 'waiting');
-  await pasteCode(host, await copyCode(guest));
-  await both([host, guest], (s) => s.nearby.phase === 'open' && !s.nearby.mending && s.screen === 'paused', 30_000);
-}
 
 test('a lost connection stops both, and the same Guest pairs again and goes on', async ({ browser }) => {
   test.setTimeout(120_000);
@@ -160,7 +130,16 @@ test('the Host can give up on the Guest, and a Guest whose Host is gone is free'
   await startShared(host, guest);
   await until(guest, (s) => s.run!.time > 0.2);
   await guest.reload();
-  await until(host, (s) => s.nearby.mending);
+  await until(host, (s) => s.nearby.mending && s.nearby.phase === 'waiting');
+
+  // The Guest answers and is gone again before the Host reads it, so there is nobody to reach.
+  const reply = await answer(guest, await copyCode(host));
+  await guest.reload();
+  await pasteCode(host, reply);
+  await until(host, (s) => s.nearby.phase === 'closed' && s.nearby.end === 'no_route');
+  await expect(host.getByText('Put both on the same Wi-Fi')).toBeVisible();
+  await press(host, /^Try again/);
+  await until(host, (s) => s.nearby.mending && s.nearby.phase === 'waiting' && !!s.run);
   await press(host, 'End Run');
   await until(host, (s) => s.screen === 'title' && !s.run && !s.nearby.run);
 

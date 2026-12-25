@@ -7,7 +7,7 @@ export const closeDevices = () => test.afterEach(async () => void (await Promise
 
 /** Another device: its own storage, its own page. */
 export async function device(browser: Browser, url = './', options: BrowserContextOptions = {}): Promise<Page> {
-  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:4173/open-bonk/', viewport: { width: 844, height: 390 }, ...options });
+  const context = await browser.newContext({ baseURL: process.env.GAME_URL ?? 'http://127.0.0.1:4173/open-bonk/', viewport: { width: 844, height: 390 }, ...options });
   open.push(context);
   const page = await context.newPage();
   await page.goto(url);
@@ -92,5 +92,35 @@ export const chooseAlways = (page: Page, seat: number) =>
   page.evaluate((seat) => {
     setInterval(() => document.querySelector<HTMLButtonElement>(`[data-pick="${seat}:0"]:not(:disabled)`)?.click(), 250);
   }, seat);
+
+type Wires = { peers: RTCDataChannel[]; mute: boolean };
+/** Lets a test cut or silence the real connections of a page. */
+export async function holdWires(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as Wires;
+    w.peers = [];
+    const create = RTCPeerConnection.prototype.createDataChannel;
+    RTCPeerConnection.prototype.createDataChannel = function (...args) {
+      const channel = create.apply(this, args);
+      w.peers.push(channel);
+      const { send } = channel;
+      channel.send = (data: never) => void (w.mute || send.call(channel, data));
+      return channel;
+    };
+  });
+  await page.reload();
+}
+export const cut = (page: Page) => page.evaluate(() => (window as unknown as Wires).peers.forEach((c) => c.close()));
+export const mute = (page: Page, on: boolean) => page.evaluate((on) => void ((window as unknown as Wires).mute = on), on);
+
+/** Both devices wait for each other. The Host shows a new invite, and the Guest answers it. */
+export async function pairAgain(host: Page, guest: Page): Promise<void> {
+  await until(host, (s) => s.nearby.phase === 'waiting');
+  await until(guest, (s) => s.nearby.mending);
+  await pasteCode(guest, await copyCode(host));
+  await until(guest, (s) => s.nearby.phase === 'waiting');
+  await pasteCode(host, await copyCode(guest));
+  for (const page of [host, guest]) await until(page, (s) => s.nearby.phase === 'open' && !s.nearby.mending && s.screen === 'paused', 30_000);
+}
 
 export { snapshot };

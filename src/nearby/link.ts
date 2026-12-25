@@ -43,11 +43,13 @@ export class PeerLink {
   readonly trips: number[] = [];
   /** Kinds of the two addresses in use, such as "host to host, udp". Never the addresses. */
   route = '';
-  bytes = { sent: 0, received: 0 };
+  /** Traffic in each of the last seconds, in kbit/s. */
+  readonly rates: { sent: number; received: number }[] = [];
 
   private pc: RTCPeerConnection | undefined;
   private control: RTCDataChannel | undefined;
   private fast: RTCDataChannel | undefined;
+  private bytes = { at: 0, sent: 0, received: 0 };
   private nonce: number[] = [];
   private replies = 0;
   private heard = 0;
@@ -210,7 +212,12 @@ export class PeerLink {
     const kind = (id: unknown) => all.find((r) => r.id === id);
     const [mine, theirs] = [kind(pair.localCandidateId), kind(pair.remoteCandidateId)];
     if (mine && theirs) this.route = `${mine.candidateType} to ${theirs.candidateType}, ${mine.protocol}`;
-    this.bytes = { sent: Number(pair.bytesSent) || 0, received: Number(pair.bytesReceived) || 0 };
+    const { bytes } = this;
+    this.bytes = { at: performance.now(), sent: Number(pair.bytesSent) || 0, received: Number(pair.bytesReceived) || 0 };
+    // Bytes per millisecond, times 8, are kbit/s.
+    const rate = (now: number, before: number) => Math.max(0, Math.round(((now - before) * 8) / (this.bytes.at - bytes.at)));
+    if (bytes.at) this.rates.push({ sent: rate(this.bytes.sent, bytes.sent), received: rate(this.bytes.received, bytes.received) });
+    if (this.rates.length > 60) this.rates.shift();
   }
 
   private become(phase: LinkPhase): void {

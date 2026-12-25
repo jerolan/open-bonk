@@ -129,13 +129,14 @@ export class Nearby {
   /** What may be shown or exported: no codes, addresses or anything else that identifies a device. */
   summary() {
     const { link, lobby, run } = this;
-    const trips = [...(link?.trips ?? [])].sort((a, b) => a - b);
     return {
       role: link ? (link.isHost ? 'host' : 'guest') : null,
       phase: link?.phase ?? null,
       end: link?.end ?? null,
       route: link?.route ?? '',
-      tripMs: trips.length ? Math.round(trips[trips.length >> 1] * 10) / 10 : null,
+      trip: spread(link?.trips),
+      sent: spread(link?.rates.map((r) => r.sent)),
+      received: spread(link?.rates.map((r) => r.received)),
       problem: this.problem,
       mending: this.mending,
       breaks: { ...this.breaks },
@@ -482,6 +483,14 @@ export class Nearby {
       // The screen may turn off; the connection then waits for it.
     }
   }
+}
+
+/** What was usual and what was worst among the last samples, or null without any. */
+function spread(samples: readonly number[] = []) {
+  if (!samples.length) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const at = (q: number) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] * 10) / 10;
+  return { samples: sorted.length, p50: at(0.5), p95: at(0.95), max: at(1) };
 }
 
 function readPass(): Pass | null {

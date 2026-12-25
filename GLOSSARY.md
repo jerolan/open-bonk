@@ -91,3 +91,6 @@ A rare **Chest** that guarantees a Legendary **Loot Item** to its recipients. A 
 
 **Loot Stack**:
 An additional copy of the same **Loot Item** in a character's **Build**. How copies accumulate is defined by that Loot Item; loot does not consume a global slot limit.
+
+**Luck**:
+A character-specific attribute that improves the rarity odds of their own **Loot Item** rewards, independent of who purchases a **Chest** in **Local Co-op**. It does not determine whether a **Legendary Chest** appears in a **Run**.

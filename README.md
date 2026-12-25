@@ -30,7 +30,7 @@ npm run preview   # http://localhost:4173/open-bonk/
 
 On a touchscreen, the left thumb moves from wherever it lands and the right one turns the camera. Jump, Dodge and Pause are buttons. Buy appears within reach of a Chest.
 
-Each defeat earns shared Run Currency. Buy a Chest to give each cat a stackable Loot Item, including Downed partners. Random Chests can roll any rarity. Look for a floating crown and a fan of beams: a Legendary Chest costs more and guarantees Legendary loot for everyone. Some Runs have none. Each purchase raises both prices. Beating a gong pack unlocks a paid Random Chest (better odds), marked by a spinning gong. Each cat’s Luck improves its own rarity odds. Currency resets each Run.
+Each defeat earns 1 shared Run Currency. Random Chests start at 70, then cost 129, 236 and more as purchases add up. Buy a Chest to give each cat a stackable Loot Item, including Downed partners. Random Chests can roll any rarity. Look for a floating crown and a fan of beams: a Legendary Chest costs 25 extra and guarantees Legendary loot for everyone. Some Runs have none. Each purchase raises both prices. Beating a gong pack unlocks a paid Random Chest (better odds), marked by a spinning gong. Each cat’s Luck improves its own rarity odds. Pause to read each cat’s Loot Items, effects and stacks. Scroll with a swipe, mouse wheel or left/right menu input. Currency resets each Run.
 
 Attacks are automatic.
 

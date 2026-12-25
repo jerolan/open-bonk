@@ -24,7 +24,7 @@ import {
 } from './types.ts';
 import { createWeapon, deriveStats, experienceFor, grant, passiveLevel, rollOffer, type LevelUpOffer } from './upgrades.ts';
 import { Waves } from './waves.ts';
-import { moveShots, useWeapon } from './weapons.ts';
+import { dodgeLoot, moveShots, useWeapon } from './weapons.ts';
 import { createWorld, type World } from './world.ts';
 
 export type RunPhase = 'active' | 'levelup' | 'defeat' | 'victory';
@@ -329,6 +329,7 @@ export class Run {
         p.dodgeZ = Math.cos(p.facing);
         p.invulnerable = Math.max(p.invulnerable, DODGE_TIME + 0.1);
         this.events.push({ type: 'dodge', player: p.id });
+        dodgeLoot(this, p);
       }
       if (p.jumpBuffer > 0 && (p.coyote > 0 || p.airJumps > 0)) {
         if (p.coyote <= 0) p.airJumps--;

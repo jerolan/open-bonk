@@ -96,7 +96,7 @@ export function deriveStats(p: Pick<Player, 'character' | 'passives' | 'loot'>):
   stats.regen += 0.7 * level('tuna');
   stats.damage *= 1 + 0.3 * level('post');
   stats.luck += 0.9 * level('bell');
-  for (const item of LOOT) item.apply(stats, p.loot[item.id] ?? 0);
+  for (const item of LOOT) item.apply?.(stats, p.loot[item.id] ?? 0);
   return stats;
 }
 

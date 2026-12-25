@@ -1,28 +1,65 @@
+import type { Rng } from './rng.ts';
 import type { Player, Stats } from './types.ts';
 
 export const CURRENCY_PER_DEFEAT = 1;
 export const FIRST_CHEST_PRICE = 50;
 export const PRICE_STEP = 35;
 
+export const TIERS = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
+type Rarity = typeof TIERS[number];
+type Odds = Record<Rarity, number>;
+export const RANDOM_ODDS = { Common: 60, Rare: 26, Epic: 11, Legendary: 3 };
+export const GONG_ODDS = { Common: 30, Rare: 36, Epic: 25, Legendary: 9 };
+export const LUCK_WEIGHT = 0.55;
+
+export const DRUM_DAMAGE = 28;
+export const HALO_BALLS = 4;
+export const HIVE_SEEKERS = 2;
+export const COMET_DAMAGE = 38;
+
 export interface LootItem {
-  id: 'fang';
+  id: 'fang' | 'sock' | 'coil' | 'moss' | 'drum' | 'hive' | 'halo' | 'comet';
   name: string;
-  rarity: 'Common';
+  rarity: Rarity;
   effect: string;
   cap?: number;
-  apply(stats: Stats, stacks: number): void;
+  apply?(stats: Stats, stacks: number): void;
 }
 
 export type Loot = Partial<Record<LootItem['id'], number>>;
 export const LOOT: readonly LootItem[] = [
   {
     id: 'fang', name: 'Milk Fang', rarity: 'Common', effect: '+15% damage per stack',
-    apply(stats, stacks) {
-      stats.damage *= 1 + 0.15 * stacks;
-    },
+    apply(s, n) { s.damage *= 1 + 0.15 * n; },
   },
+  {
+    id: 'sock', name: 'Wool Sock', rarity: 'Common', effect: '+9% speed per stack', cap: 3,
+    apply(s, n) { s.speed *= 1 + 0.09 * n; },
+  },
+  {
+    id: 'coil', name: 'Purr Coil', rarity: 'Rare', effect: '+18% attack rate per stack',
+    apply(s, n) { s.cooldown /= 1 + 0.18 * n; },
+  },
+  {
+    id: 'moss', name: 'Moon Moss', rarity: 'Rare', effect: '+1 HP/sec per stack', cap: 4,
+    apply(s, n) { s.regen += n; },
+  },
+  { id: 'drum', name: 'Paw Drum', rarity: 'Epic', effect: 'Dodge blasts nearby foes' },
+  { id: 'hive', name: 'Buzz Box', rarity: 'Epic', effect: 'Every 3rd attack fires seekers', cap: 3 },
+  { id: 'halo', name: 'Yarn Halo', rarity: 'Legendary', effect: 'Dodge spins an orbit of yarn', cap: 3 },
+  { id: 'comet', name: 'Star Tail', rarity: 'Legendary', effect: 'Every 2nd attack blasts a foe' },
 ];
 
-export function eligibleLoot(p: Player): LootItem[] {
-  return LOOT.filter((item) => item.cap === undefined || (p.loot[item.id] ?? 0) < item.cap);
+export function eligibleLoot(p: Player, odds: Odds): LootItem[] {
+  return LOOT.filter((item) => odds[item.rarity] > 0 && (item.cap === undefined || (p.loot[item.id] ?? 0) < item.cap));
+}
+
+/** Two draws per validated pool, even with a single tier or item. */
+export function rollLoot(pool: LootItem[], odds: Odds, luck: number, rng: Rng): LootItem {
+  const tiers = TIERS.filter((tier) => pool.some((item) => item.rarity === tier));
+  const bonus = 1 + LUCK_WEIGHT * (luck - 1);
+  const weight = (tier: Rarity) => odds[tier] * (tier === 'Common' ? 1 : bonus);
+  let cursor = rng.next() * tiers.reduce((sum, tier) => sum + weight(tier), 0);
+  const rarity = tiers.find((tier) => (cursor -= weight(tier)) < 0) ?? tiers[tiers.length - 1];
+  return rng.pick(pool.filter((item) => item.rarity === rarity));
 }

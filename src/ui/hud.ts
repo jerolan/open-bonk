@@ -1,7 +1,7 @@
 import { KEYBOARD, TOUCH, type DeviceId } from '../input/devices.ts';
-import type { LootItem } from '../sim/loot.ts';
+import { LOOT, type LootItem } from '../sim/loot.ts';
 import { CHARACTERS, ENEMIES, EVOLUTIONS, UPGRADES } from '../sim/content.ts';
-import { CUSHION_RADIUS, type Discovery } from '../sim/discoveries.ts';
+import { CUSHION_RADIUS, GONG_REWARD_NAME, type Discovery } from '../sim/discoveries.ts';
 import type { ViewAngles } from '../render/renderer.ts';
 import { REVIVE_RANGE, type Run } from '../sim/run.ts';
 import type { DiscoveryMoment, EvolutionId, Player, UpgradeId, WaveMoment } from '../sim/types.ts';
@@ -29,8 +29,8 @@ const TOAST_SECONDS = 4.5;
 
 const MOMENTS: Record<DiscoveryMoment, [string, string]> = {
   chest: ['Chest!', 'Something for everyone.'],
-  gong: ['Dinner gong!', 'Beat the pack to unlock a Random Chest.'],
-  'pack-beaten': ['Pack beaten!', 'Buy a Random Chest at the gong.'],
+  gong: ['Dinner gong!', 'Beat the pack for better Chest odds.'],
+  'pack-beaten': ['Pack beaten!', GONG_REWARD_NAME],
   nap: ['Perfect nap!', 'Everyone standing is fully healed.'],
 };
 
@@ -145,7 +145,7 @@ export class Hud {
     }
     el.hidden = !best || p.downed;
     if (!best) return;
-    const name = { chest: 'Chest', gong: 'Dinner gong', cushion: 'Nap cushion' }[best.kind];
+    const name = { chest: best.fromGong ? GONG_REWARD_NAME : 'Chest', gong: 'Dinner gong', cushion: 'Nap cushion' }[best.kind];
     let text = `${name} ${Math.round(distance)} m`;
     if (best.pack > 0) text = `Pack: ${best.pack} left`;
     else if (best.kind === 'cushion' && distance <= CUSHION_RADIUS) text = `Napping: ${Math.round(best.progress * 100)}%`;
@@ -166,7 +166,8 @@ export class Hud {
   }
 
   reward(player: number, item: LootItem, stacks: number): void {
-    this.toast(player, `<span><b>${item.rarity} · ${item.name} ×${stacks}</b>${item.effect}</span>`, 'loot');
+    const mark = { Common: '◇', Rare: '◆', Epic: '✦', Legendary: '★' }[item.rarity];
+    this.toast(player, `<span><b>${mark} ${item.rarity} · ${item.name} ×${stacks}</b>${item.effect}</span>`, 'loot');
   }
 
   evolved(player: number, id: EvolutionId): void {
@@ -186,10 +187,18 @@ export class Hud {
 
   private showBuild(panel: PlayerPanel, p: Player): void {
     const items = [...p.weapons.map((w) => (w.evolution ? ([w.evolution, 0] as const) : ([w.id, w.level] as const))), ...(Object.entries(p.passives) as [UpgradeId, number][])];
-    const key = items.join();
+    const key = items.join() + Object.entries(p.loot).join();
     if (key === panel.shown) return;
     panel.shown = key;
     panel.build.innerHTML = items.map(([id, level]) => `<li title="${UPGRADES[id].name}" ${level ? '' : 'class="evolved"'}>${icon(id)}${level ? `<b>${level}</b>` : ''}</li>`).join('');
+    const owned = LOOT.filter((item) => p.loot[item.id]);
+    if (owned.length) {
+      const summary = document.createElement('li');
+      summary.className = 'loot-count';
+      summary.title = owned.map(({ id, name }) => `${name} ×${p.loot[id]}`).join(' · ');
+      summary.textContent = `Loot ${owned.length}`;
+      panel.build.append(summary);
+    }
   }
 
   hurt(player: number): void {
@@ -222,7 +231,7 @@ export class Hud {
       if (offer) {
         panel.finder.hidden = true;
         const key = owners[i] === KEYBOARD ? 'F · ' : owners[i] === TOUCH ? '' : 'Y · ';
-        setText(panel.offer, `${key}Buy ${offer.name} · ${offer.price}${offer.reason ? ` — ${offer.reason}` : ''}`);
+        setText(panel.offer, `${key}Buy ${offer.name} ·${offer.chest.fromGong ? '\n' : ' '}${offer.price}${offer.reason ? ` — ${offer.reason}` : ''}`);
       } else this.pointToDiscovery(panel.finder, run, p, views[i].yaw);
       for (const el of [...panel.toasts.children] as HTMLElement[]) {
         // Reading time stops with the world.

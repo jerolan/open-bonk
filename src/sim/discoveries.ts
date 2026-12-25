@@ -1,7 +1,7 @@
 import type { Run } from './run.ts';
 import { Rng } from './rng.ts';
 import { STEP, type Enemy, type Player } from './types.ts';
-import { eligibleLoot, FIRST_CHEST_PRICE, PRICE_STEP } from './loot.ts';
+import { eligibleLoot, GONG_ODDS, RANDOM_ODDS, rollLoot, FIRST_CHEST_PRICE, PRICE_STEP } from './loot.ts';
 import { deriveStats } from './upgrades.ts';
 import type { Spot } from './world.ts';
 
@@ -27,6 +27,7 @@ export interface Discovery {
 
 /** How close a player must get to open a chest or ring a gong. */
 const TOUCH_RANGE = 2;
+export const GONG_REWARD_NAME = 'Random Chest (better odds)';
 export const CUSHION_RADIUS = 4;
 const NAP_SECONDS = 7;
 const OPENING: DiscoveryKind[] = [
@@ -146,17 +147,18 @@ export class Discoveries {
     const chest = this.list.find((d) => d.kind === 'chest' && !d.done && Math.hypot(p.x - d.x, p.z - d.z) <= TOUCH_RANGE);
     if (!chest) return;
     const price = FIRST_CHEST_PRICE + PRICE_STEP * this.run.purchases;
-    const pools = this.run.players.map(eligibleLoot);
+    const odds = chest.fromGong ? GONG_ODDS : RANDOM_ODDS;
+    const pools = this.run.players.map((cat) => eligibleLoot(cat, odds));
     const reason = this.run.currency < price ? `Need ${price - this.run.currency} more` :
       pools.some((pool) => !pool.length) ? 'No eligible loot' : undefined;
-    return { chest, name: 'Random Chest', price, pools, reason };
+    return { chest, name: chest.fromGong ? GONG_REWARD_NAME : 'Random Chest', odds, price, pools, reason };
   }
 
   buy(p: Player): void {
     const offer = this.offer(p);
     if (!offer || offer.reason) return;
-    const { chest, price, pools } = offer;
-    const rewards = pools.map((pool, i) => this.rewardRngs[i].pick(pool));
+    const { chest, price, pools, odds } = offer;
+    const rewards = pools.map((pool, i) => rollLoot(pool, odds, this.run.players[i].stats.luck, this.rewardRngs[i]));
     this.run.currency -= price;
     this.run.purchases++;
     chest.done = true;

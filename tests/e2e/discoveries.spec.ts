@@ -1,3 +1,4 @@
+import { LOOT } from '../../src/sim/loot.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { snapshot, startSolo, until, watchErrors, type Snapshot } from './helpers.ts';
 import { connect, hold, installPads, tap } from './pads.ts';
@@ -6,13 +7,13 @@ const A = 0;
 const Y = 3;
 
 // Steer on rendered frames so fast-forward cannot skip the Chest between polls.
-async function approach(page: Page) {
-  await page.evaluate(() => new Promise<void>((resolve) => {
+async function approach(page: Page, index: number) {
+  await page.evaluate((index) => new Promise<void>((resolve) => {
     const { openBonk, fakePads } = window as unknown as {
       openBonk: { snapshot(): Snapshot };
       fakePads: { set(i: number, state: { axes?: number[] }): void };
     };
-    const target = openBonk.snapshot().run!.discoveries[0];
+    const target = openBonk.snapshot().run!.discoveries[index];
     function steer() {
       const s = openBonk.snapshot();
       let arrived = true;
@@ -27,7 +28,7 @@ async function approach(page: Page) {
       else requestAnimationFrame(steer);
     }
     steer();
-  }));
+  }), index);
 }
 
 async function bothBuy(page: Page) {
@@ -40,8 +41,10 @@ async function bothBuy(page: Page) {
 }
 
 test.use({ hasTouch: true });
-for (const device of ['keyboard', 'pad', 'touch', 'coop']) {
-  const seed = device === 'pad' ? 12 : 11;
+for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong']) {
+  const gong = device === 'gong';
+  const index = gong ? 2 : 0;
+  const seed = gong ? 3 : device === 'pad' ? 12 : 11;
   test(`${device}: follow the finder, refuse, earn and buy a Chest (seed ${seed})`, async ({ page }) => {
     const errors = watchErrors(page);
     const coop = device === 'coop';
@@ -61,7 +64,18 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop']) {
     } else await startSolo(page, 'Wallenna');
     await expect(page.locator('[data-finder]').first()).toContainText(/\d+ m/);
     await expect(page.locator('.thumb.buy')).toBeHidden();
-    await approach(page);
+    await approach(page, index);
+    const play = async () => {
+      const s = await snapshot(page);
+      if (s.screen === 'levelup') {
+        for (const [i, o] of s.run!.offers.entries()) if (o.picked < 0) await tap(page, i, A);
+      }
+      return s;
+    };
+    if (gong) {
+      await expect(page.locator('[data-finder]').first()).toContainText('Pack:');
+      await expect.poll(async () => (await play()).run!.discoveries[index].fromGong, { timeout: 30000 }).toBe(true);
+    }
     const prompt = page.locator('.offer').first();
     const select = async () => {
       if (device === 'keyboard') {
@@ -83,8 +97,8 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop']) {
     const buy = () => coop ? bothBuy(page) : device === 'keyboard' ? page.keyboard.press('f') :
       device === 'touch' ? page.locator('.thumb.buy').tap() : tap(page, 0, Y);
     await select();
-    await expect(prompt).toContainText(/Random Chest · \d+ — Need/);
-    const price = Number((await prompt.innerText()).match(/Chest · (\d+)/)![1]);
+    await expect(prompt).toContainText(gong ? /Random Chest \(better odds\) ·\s+\d+ — Need/ : /Random Chest · \d+ — Need/);
+    const price = Number((await prompt.innerText()).match(/·\s+(\d+)/)![1]);
     await buy();
     await expect(prompt).toContainText('Need');
     await page.screenshot({ path: `test-results/${device}-refused.png` });
@@ -92,21 +106,25 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop']) {
     expect(refused.purchases).toBe(0);
     expect(refused.currency).toBe(refused.kills);
     await expect.poll(async () => {
-      const s = await snapshot(page);
-      if (s.screen === 'levelup') {
-        for (const [i, o] of s.run!.offers.entries()) if (o.picked < 0) await tap(page, i, A);
-      }
+      const s = await play();
       return s.screen === 'playing' && s.run!.currency >= price;
     }, { timeout: 85000, intervals: [100] }).toBe(true);
     await select();
     await buy();
     await expect(page.locator('.toast.loot')).toHaveCount(coop ? 2 : 1);
-    for (const toast of await page.locator('.toast.loot').all()) await expect(toast).toContainText(/Common · Milk Fang ×1.*damage/);
     const bought = (await snapshot(page)).run!;
+    for (const [i, p] of bought.players.entries()) {
+      const item = LOOT.find((item) => p.loot[item.id] === 1)!;
+      const mark = { Common: '◇', Rare: '◆', Epic: '✦', Legendary: '★' }[item.rarity];
+      const toast = page.locator('.toast.loot').nth(i);
+      await expect(toast.locator('b')).toHaveText(`${mark} ${item.rarity} · ${item.name} ×1`);
+      await expect(toast).toContainText(item.effect);
+      if (device === 'keyboard') expect(item.name).toBe('Moon Moss');
+    }
     expect(bought.phase).toBe('active');
     expect(bought.purchases).toBe(1);
     expect(bought.currency).toBe(bought.kills - price);
-    expect(bought.discoveries[0].done).toBe(true);
+    expect(bought.discoveries[index].done).toBe(true);
     await expect(page.locator('.thumb.buy')).toBeHidden();
     await page.screenshot({ path: `test-results/${device}-bought.png` });
     await until(page, (s) => s.run!.time > bought.time);

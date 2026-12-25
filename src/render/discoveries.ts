@@ -85,6 +85,12 @@ export class DiscoveryRenderer {
         this.dummy.position.set(d.x - Math.sin(d.angle) * 0.58, d.y + 0.88 - sink, d.z - Math.cos(d.angle) * 0.58);
         this.dummy.rotation.set(-open * 1.9, d.angle, 0);
         this.put(this.meshes.lid, 0xffffff);
+        if (d.fromGong && !d.done) {
+          this.dummy.position.set(d.x, d.y + 1.65, d.z);
+          this.dummy.rotation.set(0, time, 0);
+          this.dummy.scale.setScalar(0.55);
+          this.put(this.meshes.gong, 0xffffff);
+        }
       } else if (d.kind === 'gong') {
         // Keeps swinging while its pack is still around.
         if (d.pack > 0) this.dummy.rotation.x = Math.sin(time * 14) * 0.1;

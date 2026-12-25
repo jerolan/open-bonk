@@ -1,3 +1,4 @@
+import { COMET_DAMAGE, DRUM_DAMAGE, HALO_BALLS, HIVE_SEEKERS } from './loot.ts';
 import { ENEMIES, EVOLUTIONS, WEAPONS } from './content.ts';
 import type { Run } from './run.ts';
 import { STEP, type EvolutionId, type Player, type Shot, type ShotLook, type WeaponId, type WeaponState } from './types.ts';
@@ -116,11 +117,37 @@ export function useWeapon(run: Run, p: Player, w: WeaponState): void {
   }
   if (w.cooldown > 0 || !ATTACKS[formOf(w)](run, p, w)) return;
   w.uses++;
+  // Only a Weapon use triggers loot. Its shots, blasts and defeats cannot retrigger it.
+  const { hive, comet } = p.loot;
+  if (hive && w.uses % 3 === 0) {
+    const count = hive * HIVE_SEEKERS;
+    for (let i = 0; i < count; i++) {
+      shoot(run, p, 'amulet', i * Math.PI * 2 / count, { speed: 19, life: 1.3, damage: 12, radius: 0.5, knock: 3, hits: 3, motion: { kind: 'seek' } });
+    }
+  }
+  if (comet && w.uses % 2 === 0) {
+    const target = run.nearestEnemy(p.x, p.z, 14);
+    if (target) run.blast(p, 'meteors', target.x, target.z, 3.8 * p.stats.area, COMET_DAMAGE * comet, 9);
+  }
   const rest = (w.evolution ? EVOLUTIONS[w.evolution] : WEAPONS[w.id]).cooldown * p.stats.cooldown;
   const copycat = passiveLevel(p, 'copycat');
   // The repeated attack counts too, so it never repeats itself.
   const again = copycat > 0 && w.uses % (6 - copycat) === 5 - copycat;
   w.cooldown = again ? Math.min(rest, 0.3) : rest;
+}
+
+export function dodgeLoot(run: Run, p: Player): void {
+  const { drum, halo } = p.loot;
+  if (drum) run.blast(p, 'slam', p.x, p.z, 4.5 * p.stats.area, DRUM_DAMAGE * drum, 16);
+  if (!halo) return;
+  const count = HALO_BALLS + halo - 1;
+  for (let i = 0; i < count; i++) {
+    const angle = i * Math.PI * 2 / count;
+    shoot(run, p, 'yarn', angle, {
+      speed: 0, life: 1.25, damage: 16, radius: 1, knock: 6, hits: Infinity, rehit: 0.4,
+      motion: { kind: 'orbit', distance: 2.6, angle, spin: 6 },
+    });
+  }
 }
 
 // --- Claws --------------------------------------------------------------------

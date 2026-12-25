@@ -39,7 +39,7 @@ A continuation of a successful **Run** after the final boss, with escalating cha
 Progress earned during a **Run** toward earning **Upgrade** choices; shared between both players in **Co-op**.
 
 **Co-op**:
-Two players explore the same world in one **Run**, share **Experience** and **Run Currency**, and choose independent **Build** choices.
+Two players explore the same world in one **Run**, share **Experience** and **Run Currency**, and each chooses an independent **Build**.
 
 **Local Co-op**:
 **Co-op** on one device with split-screen views.
@@ -48,10 +48,16 @@ Two players explore the same world in one **Run**, share **Experience** and **Ru
 **Co-op** between nearby players on separate devices, each with their own screen, camera, and controls.
 
 **Lobby**:
-A private pre-Run space for two **Nearby Co-op** players to choose a **Character** before the Host starts the **Run**.
+A private pre-Run space for two **Nearby Co-op** players to choose a **Character** before the **Host** starts the **Run**.
 
 **Host**:
-The player who creates a **Lobby** and starts the **Run**.
+The player who creates a **Lobby**, starts the **Run**, and owns its authoritative game state.
+
+**Guest**:
+The second player, invited into the **Lobby** to participate in the **Host**'s **Run**.
+
+**Pairing QR**:
+A visual invitation or response exchanged between the **Host** and **Guest** to join the same **Lobby**.
 
 **Lobby Code**:
 A short shared identifier that lets the invited player join the **Lobby**.

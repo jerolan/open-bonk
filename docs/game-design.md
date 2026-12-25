@@ -70,3 +70,7 @@ Dec 24, 2026: native touch in the mobile browser is the next priority after the 
 - Target an affordable first Chest around minutes 1–2 of a normal Run, while making it difficult to purchase every Chest. Tune spawn rates, prices, currency income and rarity probabilities through simulations and playtesting rather than freezing final constants before testing.
 - Common Loot Items provide useful stat improvements; Epic and Legendary Loot Items should create memorable effects, new attack behavior or synergies, not merely larger stat bonuses.
 - Exclude Loot Items whose stacking limit has been reached from reward eligibility. Players must not pay for an unusable reward; Legendary Chests never downgrade their guaranteed rarity.
+
+- If no eligible reward can be granted to every cat, the purchase fails without spending currency, consuming the Chest, advancing its purchase count, or advancing reward randomness. Two simultaneous interactions with a single Chest can succeed only once. Downed co-op partners also receive their own reward.
+- Keep Run Currency, current price, Chest type, reward rarity, effect and stack feedback readable during combat without pausing; communicate when purchase is unavailable. A normal Run without Chest purchases retains viable boss progression through Experience and Evolutions.
+- Acceptance criteria and scope: [Spec #36](https://github.com/jerolan/open-bonk/issues/36), approved Dec 24, 2026.

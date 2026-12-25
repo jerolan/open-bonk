@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { until, type Snapshot } from './helpers.ts';
-import { answer, closeDevices, copyCode, device, pair, pasteCode, press, sayReady, snapshot, startShared, twoDevices } from './nearby.ts';
+import { answer, closeDevices, copyCode, device, pair, pasteCode, press, sayReady, snapshot, startShared, takeCard, twoDevices } from './nearby.ts';
 
 closeDevices();
 
@@ -103,7 +103,8 @@ test('a short silence needs no new codes, a long one offers them', async ({ brow
   }).toPass({ intervals: [200], timeout: 15_000 });
   await silence(false);
   await pairAgain(host, guest);
-  expect((await snapshot(guest)).run!.time).toBe(run!.time);
+  // The Guest missed the end of the last stretch. The first snapshot over the new connection brings it.
+  await until(guest, (s) => s.run!.time === run!.time);
   for (const page of pages) await sayReady(page);
   await both(pages, (s) => s.screen === 'playing' && s.run!.time > run!.time);
   expect(errors.flat()).toEqual([]);
@@ -138,11 +139,7 @@ test('a reloaded Guest returns to the same Level-up, and nobody else can take th
     expect(s.run!.time).toBe(offered.run!.time);
     expect(builds(s)).toEqual(builds(offered));
   }
-  for (const [i, page] of pages.entries())
-    await expect(async () => {
-      await page.locator(`[data-pick="${i}:0"]`).click({ timeout: 500 });
-      expect((await snapshot(page)).run!.offers[i]?.picked ?? 0).toBe(0);
-    }).toPass({ intervals: [200] });
+  for (const [i, page] of pages.entries()) await takeCard(page, i, 0);
   await both(pages, (s) => s.screen === 'playing' && s.run!.time > offered.run!.time);
   expect(errors.flat()).toEqual([]);
 });

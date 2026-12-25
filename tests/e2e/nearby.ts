@@ -76,6 +76,17 @@ export async function sayReady(page: Page, how: 'click' | 'tap' = 'click'): Prom
   }).toPass({ intervals: [200], timeout: 15_000 });
 }
 
+/** Takes one card. A new Level-up ignores presses for a moment, and only the Host's answer counts. */
+export async function takeCard(page: Page, seat: number, card: number): Promise<void> {
+  await expect(async () => {
+    const { run, screen } = await snapshot(page);
+    if (screen === 'playing' || run!.offers[seat]?.picked === card) return;
+    const button = page.locator(`[data-pick="${seat}:${card}"]`);
+    if (await button.isEnabled({ timeout: 500 })) await button.click({ timeout: 500 });
+    throw new Error('not yet');
+  }).toPass({ intervals: [200], timeout: 15_000 });
+}
+
 /** Takes the first card for this device's own player whenever there is a choice, until told to stop. */
 export const chooseAlways = (page: Page, seat: number) =>
   page.evaluate((seat) => {

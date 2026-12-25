@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { chooseAlways, startShared, twoDevices, pair, press, closeDevices } from './nearby.ts';
-import { snapshot, until, untilResult, type Snapshot } from './helpers.ts';
+import { chooseAlways, startShared, takeCard, twoDevices, pair, press, closeDevices } from './nearby.ts';
+import { until, untilResult, type Snapshot } from './helpers.ts';
 import { connect, installPads } from './pads.ts';
 
 closeDevices();
@@ -69,10 +69,7 @@ test('two devices level up together, one choice each', async ({ browser }) => {
 
   // The Guest chooses, and mashes on. That takes nothing else and decides nothing for the Host.
   await guest.keyboard.down('w');
-  await expect(async () => {
-    await guest.locator('[data-pick="1:1"]').click({ timeout: 500 });
-    expect((await snapshot(guest)).run!.offers[1].picked).toBe(1);
-  }).toPass({ intervals: [200] });
+  await takeCard(guest, 1, 1);
   await guest.evaluate(() => document.querySelectorAll<HTMLElement>('[data-pick]').forEach((card) => card.click()));
   for (const key of ['Enter', 'Enter', 'ArrowDown', 'Enter']) await guest.keyboard.press(key);
   await expect(guest.getByRole('status').filter({ hasText: 'Waiting for your partner' })).toBeVisible();
@@ -82,7 +79,7 @@ test('two devices level up together, one choice each', async ({ browser }) => {
   expect(half[0].run!.time).toBe(offered[0].run!.time);
   await guest.keyboard.up('w');
 
-  await host.locator('[data-pick="0:0"]').click();
+  await takeCard(host, 0, 0);
   const after = await both(pages, (s) => s.screen === 'playing' && s.run!.time > offered[0].run!.time);
   for (const s of after) {
     expect([s.run!.level, upgrades(s, 0), upgrades(s, 1)]).toEqual([2, 2, 2]);

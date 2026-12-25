@@ -676,6 +676,8 @@ function present(active: Run): void {
 
 /** What the partner on the other device wants from the next step. */
 const partner = new PlayInput();
+/** The Chest offer that a Guest has on screen. A price that arrives together with a press was never agreed to. */
+let quote: { chest: { id: number }; price: number } | undefined;
 
 function play(active: Run, sampled: Sampled, dt: number, now: number): void {
   if (slots.dropMissing(sampled)) return pause();
@@ -687,11 +689,13 @@ function play(active: Run, sampled: Sampled, dt: number, now: number): void {
   if (shared && !(shared instanceof HostRun)) {
     // The Host takes the steps. This device only says what its player wants.
     const [mine] = latched;
-    const offer = mine.buy && active.discoveries.offer(active.players[shared.seat]);
-    if (offer) shared.buy(offer);
+    if (mine.buy && quote) shared.buy(quote);
     shared.tick(now, mine);
     mine.clearPresses();
-    return present(active);
+    present(active);
+    const offer = active.discoveries.offer(active.players[shared.seat]);
+    quote = offer && { chest: { id: offer.chest.id }, price: offer.price };
+    return;
   }
   const inputs = shared ? [latched[0], partner] : latched;
   accumulator = Math.min(accumulator + dt * speed, STEP * 6 * speed);
@@ -811,6 +815,7 @@ const diagnostics = {
       phase: run.phase,
       time: run.time,
       xp: run.xp,
+      progress: run.progress,
       level: run.level,
       offers: run.offers.map((o) => ({ picked: o.picked, options: o.options.map((c) => ({ ...c })) })),
       kills: run.kills,

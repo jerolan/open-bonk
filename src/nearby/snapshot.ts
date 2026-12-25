@@ -4,7 +4,7 @@ import { LOOT, type LootItem } from '../sim/loot.ts';
 import type { Run, RunPhase } from '../sim/run.ts';
 import type { DiscoveryMoment, Enemy, EnemyAct, EnemyId, EvolutionId, HazardKind, PassiveId, Player, RunEvent, Shot, ShotLook, UpgradeId, WaveMoment, WeaponId } from '../sim/types.ts';
 import { createWeapon, deriveStats } from '../sim/upgrades.ts';
-import { angle, bool, f32, f64, i16, i8, lean, list, maybe, meters, oneOf, pack, seconds, share, struct, u16, u32, u8, unpack, type Field, type Packet } from './packet.ts';
+import { angle, bool, f32, f64, i16, i8, lean, list, maybe, meters, oneOf, pack, seconds, share, struct, u16, u32, u8, unpack, type Field } from './packet.ts';
 
 const names = <T extends string>(all: Record<T, unknown>) => Object.keys(all) as T[];
 
@@ -12,6 +12,13 @@ const weapon = oneOf<WeaponId>(names(WEAPONS));
 const evolution = oneOf<EvolutionId>(names(EVOLUTIONS));
 const upgrade = oneOf<UpgradeId>(names(UPGRADES));
 const lootId = oneOf<LootItem['id']>(LOOT.map((l) => l.id));
+const lootItem: Field<LootItem> = {
+  write: (p, item) => lootId.write(p, item.id),
+  read(p) {
+    const id = lootId.read(p);
+    return LOOT.find((l) => l.id === id)!;
+  },
+};
 const enemyId = oneOf<EnemyId>(names(ENEMIES));
 const place = { x: meters, y: meters, z: meters };
 
@@ -104,7 +111,7 @@ const EVENTS: { [T in RunEvent['type']]: Field<EventOf<T>> } = {
   levelup: struct({ level: u16 }),
   evolved: struct({ player: u8, id: evolution }),
   discovery: struct({ what: oneOf<DiscoveryMoment>(['chest', 'gong', 'pack-beaten', 'nap']), player: i8, ...place }),
-  reward: struct({ player: u8, item: { write: (p: Packet, item: LootItem) => lootId.write(p, item.id), read: (p: Packet) => LOOT.find((l) => l.id === lootId.read(p))! }, stacks: u16 }),
+  reward: struct({ player: u8, item: lootItem, stacks: u16 }),
 };
 const eventType = oneOf(names(EVENTS));
 const EVENT: Field<RunEvent> = {

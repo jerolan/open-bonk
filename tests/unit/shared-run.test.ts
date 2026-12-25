@@ -373,3 +373,91 @@ test('the boss and its attacks look the same to both, and beating it wins for bo
   expect([d.host.run.phase, d.guest.run.phase]).toEqual(['victory', 'victory']);
   expect(d.guest.run.waves.bossesBeaten).toBe(1);
 });
+
+/** Each player at a Random Chest of their own, without enemies, and with this much to spend together. */
+function atChests(currency: number) {
+  const d = devices();
+  const { run } = d.host;
+  const chests = run.discoveries.list.filter((c) => c.chest?.name === 'Random Chest').slice(0, 2);
+  run.players.forEach((p, i) => Object.assign(p, { x: chests[i].x, y: chests[i].y, z: chests[i].z }));
+  const quiet = (count: number, deliver = true) => {
+    for (let i = 0; i < count; i++) {
+      run.enemies.length = 0;
+      d.frame(1, deliver);
+    }
+  };
+  quiet(3);
+  run.currency = currency;
+  quiet(3);
+  /** The Guest presses Buy at whatever their own screen says. */
+  const guestBuys = () => {
+    const offer = d.guest.run.discoveries.offer(d.guest.run.players[GUEST])!;
+    d.guest.buy(offer);
+    return offer.price;
+  };
+  const state = () => ({ currency: run.currency, purchases: run.purchases, opened: chests.map((c) => c.done), loot: run.players.map((p) => ({ ...p.loot })) });
+  return { ...d, quiet, guestBuys, state };
+}
+
+test('the Guest never pays more than the price they saw, and a refused press costs nothing', () => {
+  const play = (stale: boolean) => {
+    const d = atChests(199);
+    const seen = d.guest.run.discoveries.offer(d.guest.run.players[GUEST])!;
+    expect([seen.price, d.host.run.discoveries.offer(d.host.run.players[HOST])!.price]).toEqual([70, 70]);
+    d.wants.host.buy = true;
+    d.quiet(1, false);
+    const first = d.state();
+    expect(first).toMatchObject({ currency: 129, purchases: 1, opened: [true, false] });
+    // The snapshot with the new price is still on its way, but the press is not.
+    if (stale) for (let i = 0; i < 3; i++) expect(d.guestBuys()).toBe(70);
+    d.talk();
+    d.quiet(5, false);
+    expect(d.state()).toEqual(first);
+    // The new price arrives, and buys nothing on its own.
+    d.quiet(10);
+    expect(d.state()).toEqual(first);
+    expect(d.guest.run.currency).toBe(129);
+    for (let i = 0; i < 3; i++) if (d.guest.run.discoveries.offer(d.guest.run.players[GUEST])) expect(d.guestBuys()).toBe(129);
+    d.quiet(10);
+    expect(d.state()).toMatchObject({ currency: 0, purchases: 2, opened: [true, true] });
+    expect(d.guest.run.players.map((p) => p.loot)).toEqual(d.host.run.players.map((p) => p.loot));
+    expect(d.guest.run.purchases).toBe(2);
+    return d.state().loot;
+  };
+  // The refused presses did not use up any luck either.
+  expect(play(true)).toEqual(play(false));
+});
+
+test('both pressing at once spends once, and the other needs a new press', () => {
+  const d = atChests(500);
+  d.wants.host.buy = true;
+  d.guestBuys();
+  d.talk();
+  d.quiet(10);
+  expect(d.state()).toMatchObject({ currency: 430, purchases: 1, opened: [true, false] });
+  d.guestBuys();
+  d.quiet(10);
+  expect(d.state()).toMatchObject({ currency: 301, purchases: 2, opened: [true, true] });
+});
+
+test('an order the shared rules refuse takes nothing', () => {
+  const d = atChests(69);
+  const before = d.state();
+  d.guestBuys();
+  d.quiet(5);
+  expect(d.state()).toEqual(before);
+  d.host.run.currency = 1000;
+  d.quiet(5);
+  const { chest, price } = d.guest.run.discoveries.offer(d.guest.run.players[GUEST])!;
+  const other = d.host.run.discoveries.list.find((c) => c.chest && c.id !== chest.id)!;
+  for (const forged of [{ chest: other, price }, { chest, price: 1 }, { chest, price: -price }, { chest: { id: 999 }, price }]) d.guest.buy(forged);
+  d.quiet(5);
+  // An order from before a pause is no longer meant.
+  d.guest.buy({ chest, price });
+  d.guest.interrupt();
+  d.quiet(5);
+  for (const side of [d.host, d.guest]) side.setReady(true);
+  d.quiet(5);
+  expect(d.host.playing).toBe(true);
+  expect(d.state()).toEqual({ ...before, currency: 1000 });
+});

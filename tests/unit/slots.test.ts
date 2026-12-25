@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { neutral } from '../../src/input/controls.ts';
+import { neutral, PlayInput } from '../../src/input/controls.ts';
 import { Devices } from '../../src/input/devices.ts';
 import { PlayerSlots } from '../../src/input/slots.ts';
 
@@ -73,4 +73,17 @@ test('a held button acts once and a drifting stick does nothing', () => {
   const { slots, plug } = twoPads();
   expect(slots.controls(0, plug([pad(0, 0.1, [0]), pad(1)]))).toMatchObject({ jump: true, moveX: 0 });
   expect(slots.controls(0, plug([pad(0, 0.1, [0]), pad(1)])).jump).toBe(false);
+});
+
+test('a solo handoff before the next step drops the former owner’s Buy', () => {
+  const input = new PlayInput();
+  input.latch('keyboard', { ...neutral(), buy: true });
+  input.latch('keyboard', neutral());
+  expect(input.buy).toBe(true);
+  input.latch('pad1', { ...neutral(), jump: true });
+  expect(input).toMatchObject({ buy: false, jump: true });
+  input.clearPresses();
+  input.latch('pad1', { ...neutral(), buy: true });
+  input.latch('touch', { ...neutral(), dodge: true });
+  expect(input).toMatchObject({ buy: false, jump: false, dodge: true });
 });

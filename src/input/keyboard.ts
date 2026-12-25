@@ -46,6 +46,10 @@ export class KeyboardMouse {
 
   release(): void {
     this.held.clear();
+    this.clearPresses();
+  }
+
+  clearPresses(): void {
     this.pressed.clear();
     this.mouseX = this.mouseY = 0;
     this.dodgeClick = false;
@@ -68,9 +72,7 @@ export class KeyboardMouse {
     c.menu = hit('Escape', 'KeyP');
     c.navX = Number(hit('KeyD', 'ArrowRight')) - Number(hit('KeyA', 'ArrowLeft'));
     c.navY = Number(hit('KeyS', 'ArrowDown')) - Number(hit('KeyW', 'ArrowUp'));
-    this.pressed.clear();
-    this.mouseX = this.mouseY = 0;
-    this.dodgeClick = false;
+    this.clearPresses();
     return c;
   }
 }

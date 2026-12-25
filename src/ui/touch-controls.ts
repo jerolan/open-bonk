@@ -36,8 +36,9 @@ export class TouchControls {
       });
       // A finger stays with the element it landed on, wherever it slides.
       target.addEventListener('pointermove', (e) => device.move(e.pointerId, e.clientX, e.clientY));
-      for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-        target.addEventListener(end, (e) => device.release(e.pointerId));
+      target.addEventListener('pointerup', (e) => device.release(e.pointerId));
+      for (const end of ['pointercancel', 'lostpointercapture'] as const) {
+        target.addEventListener(end, (e) => device.cancel(e.pointerId));
       }
       // Keeps a playing thumb from zooming, selecting or clicking. Menus are not affected.
       target.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });

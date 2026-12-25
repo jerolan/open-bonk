@@ -30,3 +30,26 @@ export const neutral = (): Controls => ({
   navX: 0,
   navY: 0,
 });
+
+/** Keep button edges across render frames until the next simulation step. */
+export class PlayInput {
+  moveX = 0;
+  moveZ = 0;
+  jump = false;
+  dodge = false;
+  buy = false;
+
+  private owner: string | null = null;
+
+  latch(owner: string | null, c: Controls): void {
+    if (owner !== this.owner) this.clearPresses();
+    this.owner = owner;
+    this.jump ||= c.jump;
+    this.buy ||= c.buy;
+    this.dodge ||= c.dodge;
+  }
+
+  clearPresses(): void {
+    this.buy = this.jump = this.dodge = false;
+  }
+}

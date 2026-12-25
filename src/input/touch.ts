@@ -22,10 +22,12 @@ interface Contact {
 export class TouchDevice {
   private readonly contacts = new Map<number, Contact>();
   /** Buttons pressed since the last sample. Holding one adds nothing. */
-  private readonly pressed = new Set<TouchPart>();
+  private readonly pressed = new Set<Contact>();
   private lookX = 0;
   private lookY = 0;
   private listening = false;
+
+  constructor(private readonly cancelPending?: (part: 'jump' | 'buy' | 'dodge') => void) {}
 
   /** Only play listens. Either way, every finger already down is forgotten. */
   listen(on: boolean): void {
@@ -42,8 +44,9 @@ export class TouchDevice {
   press(id: number, part: TouchPart, x: number, y: number): void {
     // One finger per part: a resting palm cannot fight the thumb.
     if (!this.listening || this.holding(part)) return;
-    this.contacts.set(id, { part, startX: x, startY: y, x, y });
-    this.pressed.add(part);
+    const contact = { part, startX: x, startY: y, x, y };
+    this.contacts.set(id, contact);
+    this.pressed.add(contact);
   }
 
   move(id: number, x: number, y: number): void {
@@ -58,6 +61,15 @@ export class TouchDevice {
   }
 
   release(id: number): void {
+    this.contacts.delete(id);
+  }
+
+  cancel(id: number): void {
+    const contact = this.contacts.get(id);
+    if (!contact) return; // A completed tap survives lostpointercapture.
+    const { part } = contact;
+    const sampled = !this.pressed.delete(contact);
+    if (sampled && (part === 'jump' || part === 'buy' || part === 'dodge')) this.cancelPending?.(part);
     this.contacts.delete(id);
   }
 
@@ -86,10 +98,10 @@ export class TouchDevice {
     }
     c.lookYaw = this.lookX * YAW;
     c.lookPitch = 0 - this.lookY * PITCH;
-    c.jump = this.pressed.has('jump');
-    c.buy = this.pressed.has('buy');
-    c.dodge = this.pressed.has('dodge');
-    c.menu = this.pressed.has('pause');
+    for (const { part } of this.pressed) {
+      if (part === 'pause') c.menu = true;
+      if (part === 'jump' || part === 'buy' || part === 'dodge') c[part] = true;
+    }
     this.pressed.clear();
     this.lookX = this.lookY = 0;
     return c;

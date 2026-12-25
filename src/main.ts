@@ -1,6 +1,6 @@
 import './ui/style.css';
 import { FrameStats } from './frame-stats.ts';
-import type { Controls } from './input/controls.ts';
+import { PlayInput, type Controls } from './input/controls.ts';
 import { Devices, KEYBOARD, merge, TOUCH, type Sampled } from './input/devices.ts';
 import { KeyboardMouse } from './input/keyboard.ts';
 import { PlayerSlots } from './input/slots.ts';
@@ -10,7 +10,7 @@ import { AutoQuality, DETAILS } from './render/quality.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
 import { freshSave, SaveFile, type Loadout } from './save.ts';
 import { Run } from './sim/run.ts';
-import { STEP, type CharacterId, type PlayerInput, type EnemyId, type HazardKind, type ModifierId, type UpgradeId, type WeaponId } from './sim/types.ts';
+import { STEP, type CharacterId, type EnemyId, type HazardKind, type ModifierId, type UpgradeId, type WeaponId } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
 import { LevelUpLayer } from './ui/levelup.ts';
 import { clock, MenuLayer } from './ui/menu.ts';
@@ -31,7 +31,9 @@ const speed = Math.min(20, Math.max(1, Number(params.get('speed')) || 1));
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new GameRenderer(canvas);
 const keyboard = new KeyboardMouse(canvas);
-const touch = new TouchDevice();
+const touch = new TouchDevice(part => {
+  if (slots.owners[0] === TOUCH && latched[0]) latched[0][part] = false;
+});
 const touchControls = new TouchControls(canvas, document.querySelector('#touch')!, touch);
 const devices = new Devices(keyboard, () => navigator.getGamepads?.() ?? [], touch);
 const overlay = document.querySelector<HTMLElement>('#overlay')!;
@@ -57,7 +59,7 @@ const rows: LoadoutRow[] = ['cat', 'cat'];
 /** What the back button does in the open menu. */
 let goBack: () => void = () => {};
 let views: ViewAngles[] = [];
-let latched: PlayerInput[] = [];
+let latched: PlayInput[] = [];
 let manualLook: number[] = [];
 let accumulator = 0;
 let runsStarted = 0;
@@ -68,8 +70,12 @@ let paid = 0;
 function enter(next: Screen): void {
   screen = next;
   touch.listen(next === 'playing' && slots.owners.length === 1);
-  for (const input of latched) input.buy = input.jump = input.dodge = false;
-  if (next === 'playing') frames.interrupt();
+  for (const input of latched) input.clearPresses();
+  if (next === 'playing') {
+    // A mouse or touch choice can resume play between keyboard samples.
+    keyboard.clearPresses();
+    frames.interrupt();
+  }
   report?.offer(next === 'paused' || next === 'result');
 }
 
@@ -296,7 +302,7 @@ function startRun(): void {
     modifiers: challenges,
   });
   views = run.players.map(() => ({ yaw: Math.PI, pitch: 0.38 }));
-  latched = run.players.map(() => ({ moveX: 0, moveZ: 0, jump: false, dodge: false }));
+  latched = run.players.map(() => new PlayInput());
   manualLook = run.players.map(() => 0);
   accumulator = 0;
   renderer.setCharacters(
@@ -428,10 +434,7 @@ function steer(index: number, c: Controls, dt: number): void {
   const input = latched[index];
   input.moveX = forwardX * c.moveY - forwardZ * c.moveX;
   input.moveZ = forwardZ * c.moveY + forwardX * c.moveX;
-  // Presses are latched until a simulation step consumes them.
-  input.jump ||= c.jump;
-  input.buy ||= c.buy;
-  input.dodge ||= c.dodge;
+  input.latch(slots.owners[index], c);
   if (cameraAssist && manualLook[index] === 0 && c.moveX) {
     // Eases behind the direction of travel; walking toward the camera never flips it.
     view.yaw -= c.moveX * (c.moveY < -0.3 ? 0.4 : 1) * 1.35 * dt;
@@ -532,7 +535,7 @@ function play(active: Run, sampled: Sampled, dt: number): void {
   while (accumulator >= STEP && active.phase === 'active') {
     accumulator -= STEP;
     active.step(latched);
-    for (const input of latched) input.buy = input.jump = input.dodge = false;
+    for (const input of latched) input.clearPresses();
   }
   present(active);
   if (active.phase === 'defeat') showResult(active);

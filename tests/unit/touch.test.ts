@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { neutral } from '../../src/input/controls.ts';
+import { neutral, PlayInput } from '../../src/input/controls.ts';
 import { Devices, TOUCH } from '../../src/input/devices.ts';
 import { PlayerSlots } from '../../src/input/slots.ts';
 import { STICK_REACH, TouchDevice } from '../../src/input/touch.ts';
@@ -141,4 +141,31 @@ test('Buy fires once per touch and never survives a screen change', () => {
   touch.listen(false);
   touch.listen(true);
   expect(touch.sample().buy).toBe(false);
+});
+
+test.each(['buy', 'jump', 'dodge', 'pause'] as const)('canceling %s drops only that contact, unlike a quick tap', part => {
+  const touch = playing();
+  touch.press(1, 'move', 200, 300);
+  touch.move(1, 300, 300);
+  touch.press(2, part, 400, 300);
+  touch.cancel(2);
+  expect(touch.sample()).toEqual({ ...neutral(), moveX: 1 });
+  touch.press(3, part, 400, 300);
+  touch.release(3);
+  touch.cancel(3); // lostpointercapture follows a normal pointerup too.
+  touch.press(4, part, 400, 300);
+  touch.cancel(4);
+  expect(touch.sample()[part === 'pause' ? 'menu' : part]).toBe(true);
+  expect(touch.sample()).toEqual({ ...neutral(), moveX: 1 });
+});
+
+test('a cancel after sampling but before the next step revokes a pending Buy', () => {
+  const input = new PlayInput();
+  const touch = new TouchDevice(part => { input[part] = false; });
+  touch.listen(true);
+  touch.press(1, 'buy', 400, 300);
+  input.latch(TOUCH, touch.sample());
+  expect(input.buy).toBe(true);
+  touch.cancel(1);
+  expect(input.buy).toBe(false);
 });

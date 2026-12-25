@@ -1,0 +1,149 @@
+import type { SaveData } from '../save.ts';
+import { CHARACTERS, MODIFIERS } from '../sim/content.ts';
+import type { ModifierId } from '../sim/types.ts';
+import type { LinkEnd } from '../nearby/link.ts';
+import type { Lobby, Seat } from '../nearby/lobby.ts';
+import type { PairingProblem } from '../nearby/pairing.ts';
+import type { CameraProblem } from '../nearby/qr.ts';
+import { activeChallenges } from './home-screens.ts';
+import { loadoutRows, ROW_NAMES, rowText, startingItem } from './screens.ts';
+
+export type NearbyProblem = PairingProblem | CameraProblem | 'no_clipboard';
+
+export const PROBLEMS: Record<NearbyProblem, string> = {
+  not_a_code: 'That is not an Open Bonk code.',
+  damaged: 'That code is incomplete. Scan or copy it again.',
+  other_build: 'The other device runs a different version of the game. Reload the page on both and start again.',
+  no_address: 'This browser offers no local address. Is the Wi-Fi on?',
+  need_invite: 'That is a reply. To join, you need the Host\'s invite.',
+  need_reply: 'That is an invite. You need the reply from the other device.',
+  stale_reply: 'That reply answers another invite. The Guest has to scan the invite this Lobby shows now.',
+  rejected: 'This browser cannot use that code.',
+  insecure: 'This page cannot use the camera. Paste the code instead.',
+  refused: 'The camera is not allowed here. Allow it in the browser, or paste the code instead.',
+  missing: 'No camera is available. Paste the code instead.',
+  no_clipboard: 'The browser does not share the clipboard. Paste into the field instead.',
+};
+
+const ENDINGS: Record<LinkEnd, string> = {
+  unsupported: 'This browser cannot connect directly to another one. A current Safari, Chrome, Edge or Firefox can.',
+  no_address: PROBLEMS.no_address,
+  setup_failed: 'This browser could not prepare the connection.',
+  no_route: 'The codes were fine, but the devices cannot reach each other. Put both on the same Wi-Fi, not a guest network, or join one phone\'s hotspot.',
+  expired: 'Nobody scanned the reply.',
+  left: 'You left the Lobby.',
+  peer_left: 'The other player left.',
+  lost: 'The connection was lost.',
+};
+
+const notice = (problem: NearbyProblem | null) =>
+  `<p class="notice problem" role="alert" ${problem ? '' : 'hidden'}>${problem ? PROBLEMS[problem] : ''}</p>`;
+
+const page = (label: string, body: string) => `<div class="center panel nearby" role="dialog" aria-label="${label}">${body}</div>`;
+
+export const nearbyScreen = () =>
+  page(
+    'Nearby Co-op',
+    `<h1>Nearby Co-op</h1>
+  <p>Two players, two devices, one Run. Both open this game on the same Wi-Fi or hotspot. One creates a Lobby, the other joins it, and each scans the other's code once.</p>
+  <div class="stack">
+    <button class="btn primary" data-action="create">Create a Lobby<small>You are the Host.</small></button>
+    <button class="btn" data-action="join">Join a Lobby<small>You scan the Host's invite.</small></button>
+    <button class="btn" data-action="back">Back</button>
+  </div>`,
+  );
+
+const pasteRow = `<div class="paste"><input type="text" aria-label="Code from the other device" placeholder="Or paste the code here" autocomplete="off" autocapitalize="off" spellcheck="false" /><button class="btn" data-action="paste">Paste</button></div>`;
+
+const picture = (scanning: boolean, label: string) =>
+  scanning ? '<video playsinline muted aria-label="Camera"></video>' : `<canvas class="qr" role="img" aria-label="${label}"></canvas>`;
+
+export const inviteScreen = (scanning: boolean, problem: NearbyProblem | null) =>
+  page(
+    'Your Lobby',
+    `<div class="pair">${picture(scanning, 'Invite QR')}<div>
+    <h1>${scanning ? 'Scan their reply' : 'Your Lobby'}</h1>
+    <p role="status">${scanning ? 'Point the camera at the code on the other device.' : 'Waiting for a Guest. <b>1.</b> They scan this invite. <b>2.</b> Their screen shows a reply. <b>3.</b> You scan that reply.'}</p>
+    ${notice(problem)}
+    <div class="stack">
+      <button class="btn primary" data-action="scan">${scanning ? 'Show my invite' : 'Scan their reply'}</button>
+      ${pasteRow}
+      <div class="trio"><button class="btn" data-action="copy">Copy invite</button><button class="btn" data-action="retry">New invite</button><button class="btn" data-action="back">Cancel</button></div>
+    </div></div></div>`,
+  );
+
+export const joinScreen = (scanning: boolean, problem: NearbyProblem | null) =>
+  page(
+    'Join a Lobby',
+    `<div class="pair">${scanning ? picture(true, '') : '<div class="qr blank">No camera picture</div>'}<div>
+    <h1>Scan the invite</h1>
+    <p role="status">Point the camera at the code on the Host's screen, or paste the invite they sent you.</p>
+    ${notice(problem)}
+    <div class="stack">
+      ${pasteRow}
+      <div class="trio"><button class="btn" data-action="scan">${scanning ? 'Stop camera' : 'Use the camera'}</button><button class="btn" data-action="back">Cancel</button></div>
+    </div></div></div>`,
+  );
+
+export const replyScreen = () =>
+  page(
+    'Your reply',
+    `<div class="pair">${picture(false, 'Reply QR')}<div>
+    <h1>Show this to the Host</h1>
+    <p role="status">Waiting for the Host to scan your reply. Keep this screen on.</p>
+    <div class="stack">
+      <button class="btn" data-action="copy">Copy reply<small>If their camera does not work.</small></button>
+      <button class="btn" data-action="retry">Scan another invite</button>
+      <button class="btn" data-action="back">Cancel</button>
+    </div></div></div>`,
+  );
+
+export const busyScreen = (title: string, text: string) =>
+  page(title, `<h1>${title}</h1><p role="status">${text}</p><div class="stack"><button class="btn" data-action="back">Cancel</button></div>`);
+
+export const endedScreen = (end: LinkEnd) =>
+  page(
+    'Not connected',
+    `<h1>Not connected</h1><p role="alert">${ENDINGS[end]}</p>
+  <div class="stack"><button class="btn primary" data-action="retry">Try again<small>With new codes.</small></button><button class="btn" data-action="back">Back to title</button></div>`,
+  );
+
+export function nearbyLobbyScreen(lobby: Lobby, { unlocks }: SaveData, quiet: boolean, playable: boolean): string {
+  const { mine, theirs, isHost, modifiers } = lobby;
+  const rows = loadoutRows(unlocks)
+    .map(
+      (row) =>
+        `<div class="picker ${row}"><button class="btn" data-action="previous:${row}" aria-label="Previous ${ROW_NAMES[row]}">◂</button><strong>${rowText(row, mine.loadout)}</strong><button class="btn" data-action="next:${row}" aria-label="Next ${ROW_NAMES[row]}">▸</button></div>`,
+    )
+    .join('');
+  const state = (seat: Seat) => `<em class="${seat.ready ? 'yes' : ''}">${seat.ready ? 'Ready' : 'Not ready'}</em>`;
+  const own = `<b>You ${state(mine)}</b>${rows}${startingItem(mine.loadout)}`;
+  const other = theirs
+    ? `<b>${isHost ? 'Guest' : 'Host'} ${state(theirs)}</b><strong>${CHARACTERS[theirs.loadout.cat].name}</strong><small>${CHARACTERS[theirs.loadout.cat].tagline}</small>${startingItem(theirs.loadout)}`
+    : '<span>Saying hello…</span>';
+  const seat = (player: number, isMine: boolean) => `<section class="seat p${player}" aria-label="${isMine ? 'You' : 'Partner'}">${isMine ? own : other}</section>`;
+  const challenges = isHost
+    ? `<div class="trio" role="group" aria-label="Challenges">${(Object.keys(MODIFIERS) as ModifierId[])
+        .map((id) => `<button class="btn toggle" data-action="challenge:${id}" aria-pressed="${modifiers.includes(id)}">${MODIFIERS[id].name}<small>${modifiers.includes(id) ? 'On' : 'Off'}</small></button>`)
+        .join('')}</div>`
+    : activeChallenges(modifiers);
+  const both = lobby.bothReady;
+  const start = !both
+    ? 'Start needs both players ready.'
+    : !playable
+      ? 'Both ready! Shared Runs are still being built, so this Lobby cannot start one yet.'
+      : isHost
+        ? 'Both ready!'
+        : 'Both ready! The Host starts the Run.';
+  return `<div class="center panel wide low nearby" role="dialog" aria-label="Lobby">
+  <h1>${isHost ? 'Your Lobby' : 'The Host\'s Lobby'}</h1>
+  <p class="link ${quiet ? 'quiet' : ''}" role="status">${quiet ? 'Nothing heard from the other device. Waiting for it.' : `Connected. ${start}`}</p>
+  <div class="seats">${seat(1, isHost)}${seat(2, !isHost)}</div>
+  ${challenges}
+  <div class="stack">
+    <button class="btn ${mine.ready ? '' : 'primary'}" data-action="ready" aria-pressed="${mine.ready}">${mine.ready ? 'Not ready after all' : 'Ready'}</button>
+    ${isHost && playable ? `<button class="btn primary" data-action="start" ${both && !quiet ? '' : 'disabled'}>Start Run</button>` : ''}
+    <button class="btn" data-action="back">Leave</button>
+  </div>
+</div>`;
+}

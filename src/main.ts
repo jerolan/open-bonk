@@ -5,6 +5,7 @@ import { Devices, KEYBOARD, merge, TOUCH, type Sampled } from './input/devices.t
 import { KeyboardMouse } from './input/keyboard.ts';
 import { PlayerSlots } from './input/slots.ts';
 import { TouchDevice } from './input/touch.ts';
+import { Nearby, takeInvite } from './nearby/nearby.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { AutoQuality, DETAILS } from './render/quality.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
@@ -20,7 +21,9 @@ import { characterScreen, loadoutRows, lobbyScreen, pauseScreen, resultScreen, t
 import { TouchControls } from './ui/touch-controls.ts';
 import { HATS, rewardFor, UNLOCKS, type HatId } from './unlocks.ts';
 
-type Screen = 'title' | 'settings' | 'challenges' | 'unlocks' | 'character' | 'lobby' | 'playing' | 'levelup' | 'paused' | 'result';
+type Screen = 'title' | 'settings' | 'challenges' | 'unlocks' | 'character' | 'lobby' | 'nearby' | 'playing' | 'levelup' | 'paused' | 'result';
+
+declare const __COMMIT__: string;
 
 const params = new URLSearchParams(location.search);
 /** Reproducible layouts for testing: `?seed=7`. */
@@ -93,6 +96,7 @@ function showTitle(focus?: string): void {
     titleScreen(shown(), save.problem),
     (action) => {
       if (action === 'coop') showLobby(new PlayerSlots(2));
+      else if (action === 'nearby') showNearby();
       else if (action === 'challenges') showChallenges();
       else if (action === 'unlocks') showUnlocks();
       else if (action === 'settings') showSettings(() => showTitle('settings'));
@@ -130,6 +134,12 @@ function detailLevel(): number {
   return quality === 'auto' ? autoQuality.level : quality === 'high' ? 0 : DETAILS.length - 1;
 }
 
+function toggleChallenge(id: ModifierId): void {
+  const next = challenges.includes(id) ? challenges.filter((m) => m !== id) : [...challenges, id];
+  challenges = next;
+  save.update((data) => (data.modifiers = [...next]));
+}
+
 function showChallenges(focus?: string): void {
   enter('challenges');
   goBack = () => showTitle('challenges');
@@ -137,10 +147,7 @@ function showChallenges(focus?: string): void {
     challengesScreen(challenges),
     (action) => {
       if (action === 'back') return goBack();
-      const id = action as ModifierId;
-      const next = challenges.includes(id) ? challenges.filter((m) => m !== id) : [...challenges, id];
-      challenges = next;
-      save.update((data) => (data.modifiers = [...next]));
+      toggleChallenge(action as ModifierId);
       showChallenges(action);
     },
     { focus },
@@ -242,14 +249,38 @@ overlay.addEventListener('pointerover', (e) => {
   if (screen === 'character' || screen === 'unlocks') (e.target as HTMLElement).closest<HTMLElement>('[data-action]')?.focus();
 });
 
-function showLobby(next: PlayerSlots): void {
-  enter('lobby');
-  slots = next;
-  const { loadouts } = save.data;
+/** The cats of both seats stand above the menu. */
+function poseSeats(loadouts: Loadout[]): void {
   renderer.setCharacters(
     loadouts.map((l) => l.cat),
     { rings: true, stage: 'above', hats: loadouts.map((l) => l.hat) },
   );
+}
+
+const nearby = new Nearby({
+  build: __COMMIT__,
+  menu,
+  overlay,
+  save: () => save.data,
+  challenges: () => challenges,
+  changeLoadout: (row, by) => changeLoadout(0, row, by),
+  toggleChallenge,
+  pose: poseSeats,
+  exit: () => showTitle('nearby'),
+});
+
+/** Opens Nearby Co-op, or joins right away when the page was opened from an invite. */
+function showNearby(invite?: string): void {
+  enter('nearby');
+  goBack = () => nearby.back();
+  if (invite) nearby.openInvite(invite);
+  else nearby.open();
+}
+
+function showLobby(next: PlayerSlots): void {
+  enter('lobby');
+  slots = next;
+  poseSeats(save.data.loadouts);
   menu.show(
     lobbyScreen(slots, shown(), rows),
     (action) => {
@@ -628,6 +659,7 @@ const diagnostics = {
     runsStarted,
     save: structuredClone(save.data),
     saveProblem: save.problem,
+    nearby: nearby.summary(),
     slots: [...slots.owners],
     resources: renderer.resources(),
     frames: frames.summary(),
@@ -673,8 +705,6 @@ const diagnostics = {
 };
 export type Diagnostics = typeof diagnostics;
 
-declare const __COMMIT__: string;
-
 function writeReport(): string {
   const { frames: f, run: r, canvas: size, detail, slots: owners, save: saved } = diagnostics.snapshot();
   if (!r) return '';
@@ -697,4 +727,11 @@ Over 17.67 ms: ${(f.overBudget * 100).toFixed(2)}%`;
 Object.assign(window, { openBonk: diagnostics });
 
 showTitle();
+/** An invite that was opened as a link. It never interrupts a Run or a Lobby. */
+function followInvite(): void {
+  const invite = takeInvite();
+  if (invite && !run && !nearby.connected) showNearby(invite);
+}
+window.addEventListener('hashchange', followInvite);
+followInvite();
 requestAnimationFrame(frame);

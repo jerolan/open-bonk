@@ -7,6 +7,7 @@ const B = 1;
 const START = 9;
 const UP = 12;
 const DOWN = 13;
+const LEFT = 14;
 const RIGHT = 15;
 const KEY = 'open-bonk/save';
 
@@ -55,7 +56,12 @@ test('a returning player unlocks an item and a hat and starts with them, with on
   await page.goto('?seed=3');
   await connect(page, 0);
   await tap(page, 0, DOWN);
+  await expect(page.getByRole('button', { name: /^Local Co-op/ })).toBeFocused();
+  await tap(page, 0, RIGHT);
+  await expect(page.getByRole('button', { name: /^Nearby Co-op/ })).toBeFocused();
   await tap(page, 0, DOWN);
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
+  await tap(page, 0, LEFT);
   await expect(page.getByRole('button', { name: /^Unlocks/ })).toBeFocused();
   await tap(page, 0, A);
   await expect(page.getByRole('button', { name: /^Claws/ })).toBeFocused();

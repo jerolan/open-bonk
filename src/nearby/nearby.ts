@@ -1,0 +1,300 @@
+import type { Loadout, SaveData } from '../save.ts';
+import type { ModifierId } from '../sim/types.ts';
+import type { MenuLayer } from '../ui/menu.ts';
+import { busyScreen, endedScreen, inviteScreen, joinScreen, nearbyLobbyScreen, nearbyScreen, PROBLEMS, replyScreen, type NearbyProblem } from '../ui/nearby-screens.ts';
+import type { LoadoutRow } from '../ui/screens.ts';
+import { PeerLink } from './link.ts';
+import { Lobby } from './lobby.ts';
+import { decodePairing, PairingError } from './pairing.ts';
+import { drawQr, QrCamera } from './qr.ts';
+
+/** What the rest of the game lends to Nearby Co-op. */
+export interface NearbyHost {
+  build: string;
+  menu: MenuLayer;
+  overlay: HTMLElement;
+  save(): SaveData;
+  challenges(): ModifierId[];
+  changeLoadout(row: LoadoutRow, by: number): void;
+  toggleChallenge(id: ModifierId): void;
+  /** Shows the cats of both seats behind the menu. */
+  pose(loadouts: Loadout[]): void;
+  exit(): void;
+}
+
+const INVITE = '#c=';
+
+/** Pairs two devices and keeps their Lobby. */
+export class Nearby {
+  private link: PeerLink | undefined;
+  private lobby: Lobby | undefined;
+  private readonly camera = new QrCamera();
+  private problem: NearbyProblem | null = null;
+  private place: 'closed' | 'choice' | 'join' | 'link' = 'closed';
+  private posed = '';
+  /** The screen on show, to tell a refresh from a new one. */
+  private shown = '';
+  private awake: WakeLockSentinel | undefined;
+
+  constructor(private readonly game: NearbyHost) {
+    // A page that goes away tells the other side at once, instead of leaving it waiting.
+    window.addEventListener('pagehide', () => this.link?.leave());
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.link) void this.stayAwake();
+    });
+  }
+
+  get connected(): boolean {
+    return !!this.link?.alive;
+  }
+
+  open(): void {
+    this.reset();
+    this.place = 'choice';
+    this.render();
+  }
+
+  /** Joins with an invite that was opened as a link. */
+  openInvite(text: string): void {
+    this.reset();
+    this.place = 'join';
+    this.render();
+    this.use(text);
+  }
+
+  back(): void {
+    this.reset();
+    this.game.exit();
+  }
+
+  /** What may be shown or exported: no codes, addresses or anything else that identifies a device. */
+  summary() {
+    const { link, lobby } = this;
+    const trips = [...(link?.trips ?? [])].sort((a, b) => a - b);
+    return {
+      role: link ? (link.isHost ? 'host' : 'guest') : null,
+      phase: link?.phase ?? null,
+      end: link?.end ?? null,
+      route: link?.route ?? '',
+      tripMs: trips.length ? Math.round(trips[trips.length >> 1] * 10) / 10 : null,
+      problem: this.problem,
+      lobby: lobby && { mine: structuredClone(lobby.mine), theirs: structuredClone(lobby.theirs), modifiers: [...lobby.modifiers], bothReady: lobby.bothReady },
+    };
+  }
+
+  private reset(): void {
+    this.camera.stop();
+    this.link?.leave();
+    this.link = this.lobby = undefined;
+    this.problem = null;
+    this.place = 'closed';
+    this.posed = '';
+    void this.awake?.release().catch(() => {});
+    this.awake = undefined;
+  }
+
+  private connect(invite?: ReturnType<typeof decodePairing>): void {
+    this.place = 'link';
+    const link: PeerLink = new PeerLink(
+      this.game.build,
+      {
+        changed: () => link === this.link && this.changed(link),
+        message: (m) => link === this.link && this.lobby?.read(m) && this.render(),
+        update: () => {},
+      },
+      invite,
+    );
+    this.link = link;
+    void this.stayAwake();
+    this.render();
+  }
+
+  private changed(link: PeerLink): void {
+    if (link.alive && !this.lobby) {
+      this.camera.stop();
+      this.lobby = new Lobby(link.isHost, this.game.save().loadouts[0], this.game.challenges(), (m) => link.send(m));
+      this.lobby.announce();
+    }
+    if (link.phase === 'closed') this.camera.stop();
+    this.render();
+  }
+
+  /** Reads a code from the camera, a link or the clipboard. Returns whether it was the right one. */
+  private use(text: string): boolean {
+    try {
+      if (this.link) this.link.accept(text);
+      else {
+        const invite = decodePairing(text, this.game.build);
+        if (invite.role !== 'invite') throw new PairingError('need_invite');
+        this.camera.stop();
+        this.connect(invite);
+      }
+      this.problem = null;
+      return true;
+    } catch (e) {
+      this.report(e instanceof PairingError ? e.problem : 'rejected');
+      return false;
+    }
+  }
+
+  /** Shows a problem without disturbing the camera or the field on screen. */
+  private report(problem: NearbyProblem): void {
+    this.problem = problem;
+    const line = this.game.overlay.querySelector<HTMLElement>('.problem');
+    if (!line) return;
+    line.hidden = false;
+    if (line.textContent !== PROBLEMS[problem]) line.textContent = PROBLEMS[problem];
+  }
+
+  private async scan(): Promise<void> {
+    this.problem = null;
+    if (this.camera.on) this.camera.stop();
+    else {
+      const problem = await this.camera.start(
+        () => this.game.overlay.querySelector('video'),
+        (text) => this.use(text),
+      );
+      if (problem) this.problem = problem;
+    }
+    this.render('scan');
+  }
+
+  private act(action: string): void {
+    const [name, value] = action.split(':');
+    const { lobby } = this;
+    if (name === 'back') this.back();
+    else if (name === 'create') this.connect();
+    else if (name === 'join') this.join();
+    else if (name === 'retry') {
+      const hosted = this.link?.isHost;
+      this.reset();
+      if (hosted) this.connect();
+      else this.join();
+    } else if (name === 'scan') void this.scan();
+    else if (name === 'copy') void this.copy();
+    else if (name === 'paste') void this.paste();
+    else if (lobby) {
+      if (name === 'previous' || name === 'next') {
+        this.game.changeLoadout(value as LoadoutRow, name === 'next' ? 1 : -1);
+        lobby.choose(this.game.save().loadouts[0]);
+      } else if (name === 'challenge') {
+        this.game.toggleChallenge(value as ModifierId);
+        lobby.challenge(this.game.challenges());
+      } else if (name === 'ready') lobby.setReady(!lobby.mine.ready);
+      this.render(action);
+    }
+  }
+
+  private join(): void {
+    this.place = 'join';
+    this.render();
+    void this.scan();
+  }
+
+  /** What the other device needs. A Guest's camera app can open the invite, so that one is a link. */
+  private get shared(): string {
+    const { code, isHost } = this.link!;
+    return isHost ? location.origin + location.pathname + INVITE + code : code;
+  }
+
+  private async copy(): Promise<void> {
+    if (!this.link?.code) return;
+    const text = this.shared;
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const field = document.createElement('textarea');
+      field.value = text;
+      this.game.overlay.append(field);
+      field.select();
+      copied = document.execCommand('copy');
+      field.remove();
+    }
+    const button = this.game.overlay.querySelector<HTMLElement>('[data-action="copy"]');
+    if (button) button.textContent = copied ? 'Copied' : 'Could not copy';
+  }
+
+  private async paste(): Promise<void> {
+    const field = this.game.overlay.querySelector<HTMLInputElement>('.paste input');
+    if (field?.value) return void this.use(field.value);
+    try {
+      this.use(await navigator.clipboard.readText());
+    } catch {
+      this.report('no_clipboard');
+      field?.focus();
+    }
+  }
+
+  private render(focus?: string): void {
+    const { menu, overlay } = this.game;
+    const { link, lobby, camera, problem } = this;
+    const now = link?.phase === 'quiet' ? 'open' : (link?.phase ?? this.place);
+    // A refresh keeps the focus; a new screen never inherits it, or it would start on Cancel.
+    if (now !== this.shown) focus = now === 'open' ? 'ready' : now === 'waiting' && link!.isHost ? 'scan' : undefined;
+    else focus ??= (overlay.contains(document.activeElement) && (document.activeElement as HTMLElement).dataset.action) || undefined;
+    this.shown = now;
+    // The camera may answer while somebody is already typing or pasting.
+    const before = overlay.querySelector<HTMLInputElement>('.paste input');
+    const typed = before?.value;
+    const typing = !!before && before === document.activeElement;
+    menu.show(this.screen(), (action) => this.act(action), { focus });
+    if (lobby && link?.alive) this.pose(lobby);
+    const field = overlay.querySelector<HTMLInputElement>('.paste input');
+    if (field && typed) field.value = typed;
+    if (typing) field?.focus();
+    // Typing belongs to the field, not to the cats or the menu.
+    field?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') e.stopPropagation();
+      if (e.key === 'Enter') this.use(field.value);
+    });
+    field?.addEventListener('input', (e) => (e as InputEvent).inputType === 'insertFromPaste' && this.use(field.value));
+    const qr = overlay.querySelector<HTMLCanvasElement>('canvas.qr');
+    if (qr && link?.code) drawQr(qr, this.shared);
+    if (!camera.on && !problem) return;
+    overlay.querySelector('.problem')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private screen(): string {
+    const { link, lobby, problem } = this;
+    if (this.place === 'choice') return nearbyScreen();
+    if (!link) return joinScreen(this.camera.on, problem);
+    switch (link.phase) {
+      case 'preparing':
+        return busyScreen('One moment', 'Finding a way to reach this device.');
+      case 'waiting':
+        return link.isHost ? inviteScreen(this.camera.on, problem) : replyScreen();
+      case 'connecting':
+        return busyScreen('Connecting', 'The codes match. Looking for a direct way to the other device.');
+      case 'closed':
+        return endedScreen(link.end!);
+      default:
+        return nearbyLobbyScreen(lobby!, this.game.save(), link.phase === 'quiet', false);
+    }
+  }
+
+  private pose({ mine, theirs, isHost }: Lobby): void {
+    const loadouts = (isHost ? [mine, theirs] : [theirs, mine]).flatMap((seat) => (seat ? [seat.loadout] : []));
+    const next = JSON.stringify(loadouts);
+    if (next === this.posed) return;
+    this.posed = next;
+    this.game.pose(loadouts);
+  }
+
+  private async stayAwake(): Promise<void> {
+    try {
+      this.awake = await navigator.wakeLock?.request('screen');
+      if (!this.link) await this.awake?.release();
+    } catch {
+      // The screen may turn off; the connection then waits for it.
+    }
+  }
+}
+
+/** Takes an invite out of the address bar, so it is neither shared by accident nor used twice. */
+export function takeInvite(): string | null {
+  if (!location.hash.startsWith(INVITE)) return null;
+  const text = location.hash;
+  history.replaceState(null, '', location.pathname + location.search);
+  return text;
+}

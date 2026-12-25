@@ -15,7 +15,10 @@ export const titleScreen = (save: SaveData, problem: SaveProblem | null) => `<ma
   <p class="lede outlined">The forest is full of gym rats. Four cats have had enough. Survive 20 minutes, then unplug whatever is humming in there.</p>
   <div class="stack">
     <button class="btn primary" data-action="solo">Solo Run</button>
-    <button class="btn" data-action="coop">Local Co-op<small>Two players, one screen, one very messy forest.</small></button>
+    <div class="trio">
+      <button class="btn" data-action="coop">Local Co-op<small>Two players, one screen.</small></button>
+      <button class="btn" data-action="nearby">Nearby Co-op<small>Two players, two devices.</small></button>
+    </div>
     <div class="trio">
       <button class="btn" data-action="challenges">Challenges${save.modifiers.length ? `<small>${save.modifiers.length} on</small>` : '<small>Optional</small>'}</button>
       <button class="btn" data-action="unlocks">Unlocks<small>${save.sardines} Sardines</small></button>
@@ -27,7 +30,7 @@ export const titleScreen = (save: SaveData, problem: SaveProblem | null) => `<ma
   <p class="keys outlined"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> or <kbd>Q</kbd> <kbd>E</kbd> camera<br /><kbd>Space</kbd> jump · <kbd>Shift</kbd> dodge · <kbd>Esc</kbd> pause<br />Controller: sticks, <kbd>A</kbd> jump, <kbd>B</kbd> dodge<br />Attacks are automatic.</p>
 </main>`;
 
-const startingItem = ({ cat, item }: Pick<Loadout, 'cat' | 'item'>) => {
+export const startingItem = ({ cat, item }: Pick<Loadout, 'cat' | 'item'>) => {
   const weapon = item ?? CHARACTERS[cat].startingItem;
   return `<span class="item">${icon(weapon)}<span><b>${WEAPONS[weapon].name}</b><small>${WEAPONS[weapon].levels[0]}</small></span></span>`;
 };
@@ -40,12 +43,12 @@ export const loadoutRows = (unlocks: readonly string[]): LoadoutRow[] => {
   return ['cat', ...(owned.some((u) => u.item) ? ['item' as const] : []), ...(owned.some((u) => u.hat) ? ['hat' as const] : [])];
 };
 
-const rowText = (row: LoadoutRow, { cat, item, hat }: Loadout) => {
+export const rowText = (row: LoadoutRow, { cat, item, hat }: Loadout) => {
   if (row === 'cat') return CHARACTERS[cat].name;
   if (row === 'item') return item ? WEAPONS[item as WeaponId].name : 'Own item';
   return hat ? HATS[hat].name : 'No hat';
 };
-const ROW_NAMES: Record<LoadoutRow, string> = { cat: 'cat', item: 'Starting Item', hat: 'hat' };
+export const ROW_NAMES: Record<LoadoutRow, string> = { cat: 'cat', item: 'Starting Item', hat: 'hat' };
 
 export const characterScreen = ({ loadouts: [mine], unlocks, modifiers }: SaveData) => `<main class="title select">
   <h1 class="outlined">Pick your cat</h1>

@@ -203,6 +203,33 @@ body:has(.levelup) .toasts { visibility: hidden; }
 .picker.current { outline: 3px solid var(--seat); outline-offset: 1px; }
 .picker .btn { width: auto; padding: 4px 12px; }
 
+/* Nearby Co-op: codes as large as the screen allows, with the words next to them. */
+.nearby:has(.pair) { width: min(960px, 98%); padding: 14px 18px; }
+.pair { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; }
+.pair .qr, .pair video { display: block; width: min(calc(84vh / var(--ui-scale, 1)), 46vw); aspect-ratio: 1; object-fit: cover; background: var(--ink); }
+.pair canvas.qr { image-rendering: pixelated; background: #fff; }
+.pair .blank { display: grid; place-content: center; font-weight: 400; font-size: 14px; opacity: 0.7; }
+.pair h1 { font-size: 30px; }
+.pair p { margin-bottom: 12px; }
+.pair .btn { padding-block: 10px; }
+.paste { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+/* 16 px keeps phones from zooming into the field. */
+.paste input { min-width: 0; font: inherit; font-size: max(16px, calc(16px / var(--ui-scale, 1))); font-weight: 400; color: var(--ink); background: var(--paper); border: 3px solid var(--ink); padding: 8px 10px; user-select: text; -webkit-user-select: text; }
+.paste input:focus-visible { outline: 4px solid var(--gold); outline-offset: 2px; }
+.nearby .seat em { font-style: normal; font-size: 14px; color: #ff9d8f; }
+.nearby .seat em.yes { color: var(--leaf); }
+.nearby .link { margin: 6px 0 0; }
+.nearby .link.quiet { color: #ff9d8f; }
+.low.nearby { max-height: calc(92vh / var(--ui-scale, 1)); display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: baseline; }
+.low.nearby > :not(h1, .link) { grid-column: 1 / -1; }
+.low.nearby .seat { min-height: 0; }
+.low.nearby .seats { margin: 8px 0 10px; }
+.low.nearby > .trio { margin-bottom: 10px; }
+@media (orientation: portrait) {
+  .pair { grid-template-columns: 1fr; }
+  .pair .qr, .pair video { width: 100%; max-width: 80vw; }
+}
+
 /* Touch: thumbs own the lower corners, so the readouts move up. */
 #touch { position: fixed; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #touch[hidden], #touch [hidden] { display: none; }

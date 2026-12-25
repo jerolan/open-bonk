@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freshSave, SAVE_KEY, SaveFile } from '../../src/save.ts';
+import { freshSave, paySharedRun, SAVE_KEY, SaveFile } from '../../src/save.ts';
 
 /** A browser storage shared with the other sites of the same origin. */
 function storage(initial: Record<string, string> = {}) {
@@ -97,6 +97,49 @@ describe('save', () => {
     one.update((data) => (data.sardines += 10));
     two.update((data) => (data.sardines += 5));
     expect(open(store).data.sardines).toBe(15);
+  });
+
+  it('pays a shared Run once, however often and in whatever order it is reported', () => {
+    const store = storage();
+    const pay = (file: SaveFile, run: number, earned: number) => file.update((data) => paySharedRun(data, run, earned));
+    const first = open(store);
+    first.update((data) => {
+      data.sardines = 100;
+      data.unlocks.push('hat:crown');
+      data.settings.invertY = true;
+    });
+    for (const earned of [1, 2, 2, 1, 26, 0]) pay(first, 7, earned);
+    expect(first.data.sardines).toBe(126);
+    // The page was reloaded and came back to the same Run. Buying something meanwhile is not undone.
+    const second = open(store);
+    second.update((data) => (data.sardines -= 60));
+    for (const earned of [0, 1, 26, 27]) pay(second, 7, earned);
+    expect(second.data.sardines).toBe(67);
+    // An old page that is still open reports what it knew.
+    pay(first, 7, 26);
+    pay(second, 8, 3);
+    const { data, problem } = open(store);
+    expect(problem).toBeNull();
+    expect(data).toMatchObject({ sardines: 70, unlocks: ['hat:crown'], settings: { invertY: true } });
+  });
+
+  it('pays a shared Run once even if the write failed at first', () => {
+    const store = storage();
+    const file = open(store);
+    const { setItem } = store;
+    store.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    for (const earned of [1, 2, 3]) file.update((data) => paySharedRun(data, 7, earned));
+    store.setItem = setItem;
+    file.update((data) => paySharedRun(data, 7, 3));
+    expect(open(store).data.sardines).toBe(3);
+  });
+
+  it('forgets a damaged note about a shared Run, and nothing else', () => {
+    const { data } = open(storage({ [SAVE_KEY]: JSON.stringify({ ...freshSave(), sardines: 9, settled: { run: 7, sardines: -1 } }) }));
+    expect(data.sardines).toBe(9);
+    expect(data.settled).toBeUndefined();
   });
 
   it('goes on in memory when the browser refuses storage', () => {

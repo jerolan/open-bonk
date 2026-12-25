@@ -35,6 +35,8 @@ export interface SaveData {
   unlocks: string[];
   modifiers: ModifierId[];
   loadouts: [Loadout, Loadout];
+  /** What the last shared Run has paid here so far. A page that returns to it only gets the rest. */
+  settled?: { run: number; sardines: number };
 }
 
 export type SaveProblem = 'unreadable' | 'unavailable';
@@ -91,6 +93,10 @@ export function parseSave(text: string, fallback: SaveData): { data: SaveData; d
     const list = take<unknown[]>(value, Array.isArray, []);
     return [...new Set(list.filter((v) => take(v, (x) => typeof x === 'string', null) !== null))] as string[];
   };
+  const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
+  const settled = take<Record<string, unknown> | null>(raw.settled, (v) => isObject(v) && count(v.run) && count(v.sardines), null);
+  if (settled) data.settled = { run: settled.run as number, sardines: settled.sardines as number };
+  else delete data.settled;
   data.unlocks = strings(raw.unlocks);
   data.modifiers = strings(raw.modifiers).filter((id) => Object.hasOwn(MODIFIERS, id)) as ModifierId[];
 
@@ -105,6 +111,14 @@ export function parseSave(text: string, fallback: SaveData): { data: SaveData; d
     mine.hat = hat && data.unlocks.includes(hatUnlock(hat)) ? hat : null;
   });
   return { data, damaged };
+}
+
+/** Pays what a shared Run has earned in all, however often and in whatever order it is reported. */
+export function paySharedRun(data: SaveData, run: number, earned: number): void {
+  const before = data.settled?.run === run ? data.settled.sardines : 0;
+  if (earned <= before) return;
+  data.sardines += earned - before;
+  data.settled = { run, sardines: earned };
 }
 
 /** The player's progress and preferences in this browser. The game goes on without storage. */

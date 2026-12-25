@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startShared, twoDevices, pair, press, closeDevices } from './nearby.ts';
+import { chooseAlways, startShared, twoDevices, pair, press, closeDevices } from './nearby.ts';
 import { snapshot, until, untilResult, type Snapshot } from './helpers.ts';
 import { connect, installPads } from './pads.ts';
 
@@ -16,12 +16,6 @@ const upgrades = (s: Snapshot, player: number) => {
   const { weapons, passives } = s.run!.players[player];
   return weapons.reduce((n, w) => n + w.level, 0) + Object.values(passives).reduce((a, b) => a + b, 0);
 };
-
-/** Takes the first card for this device's own player whenever there is a choice, until told to stop. */
-const chooseAlways = (page: Page, seat: number) =>
-  page.evaluate((seat) => {
-    setInterval(() => document.querySelector<HTMLButtonElement>(`[data-pick="${seat}:0"]:not(:disabled)`)?.click(), 250);
-  }, seat);
 
 type Moments = { downed: number; helped: number; revivedHp: number };
 /** Remembers what this device showed of a player's fall and revival; at this speed they pass between two looks. */

@@ -10,7 +10,7 @@ import { HostRun, type SharedRun } from './nearby/shared-run.ts';
 import { GameRenderer, PLAYER_COLORS, type ViewAngles } from './render/renderer.ts';
 import { AutoQuality, DETAILS } from './render/quality.ts';
 import { CHARACTERS, ENEMIES } from './sim/content.ts';
-import { freshSave, SaveFile, type Loadout } from './save.ts';
+import { freshSave, paySharedRun, SaveFile, type Loadout } from './save.ts';
 import { Run } from './sim/run.ts';
 import { STEP, type CharacterId, type EnemyId, type HazardKind, type ModifierId, type UpgradeId, type WeaponId } from './sim/types.ts';
 import { Hud } from './ui/hud.ts';
@@ -72,6 +72,8 @@ let accumulator = 0;
 let runsStarted = 0;
 /** Sardines already paid for the current Run. */
 let paid = 0;
+/** Which shared Run this is, if it is one. */
+let sharedId: number | undefined;
 
 /** Every screen starts without input left over from the one before. */
 function enter(next: Screen): void {
@@ -180,10 +182,15 @@ function showUnlocks(focus?: string): void {
 /** Pays what the current Run earned since the last time. Safe to call at any moment. */
 function payRun(): void {
   if (!run) return;
-  const due = rewardFor(run).total - paid;
+  const { total } = rewardFor(run);
+  const due = total - paid;
   if (due <= 0) return;
-  paid += due;
-  save.update((data) => (data.sardines += due));
+  paid = total;
+  const id = sharedId;
+  save.update((data) => {
+    if (id === undefined) data.sardines += due;
+    else paySharedRun(data, id, total);
+  });
 }
 
 function settle(finished: Run): Payment {
@@ -344,13 +351,14 @@ function playShared(shared: SharedRun): void {
   claimAlone();
   followed = 'playing';
   adjusting = false;
-  begin(shared.run, shared.plan.loadouts, [shared.seat]);
+  begin(shared.run, shared.plan.loadouts, [shared.seat], shared.plan.id);
   if (document.hidden) pause();
 }
 
-function begin(next: Run, chosen: readonly Loadout[], here: number[]): void {
+function begin(next: Run, chosen: readonly Loadout[], here: number[], id?: number): void {
   payRun();
   paid = 0;
+  sharedId = id;
   runsStarted++;
   run = next;
   seats = here;
@@ -782,6 +790,8 @@ function frame(now: number): void {
   }
   const { run: shared } = nearby;
   if (shared && run) {
+    // Either phone can vanish without a word, so what is earned is kept at once.
+    payRun();
     if (shared instanceof HostRun || screen !== 'playing') shared.tick(now);
     if (screen !== 'playing') present(run);
   }

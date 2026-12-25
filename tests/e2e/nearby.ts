@@ -76,4 +76,10 @@ export async function sayReady(page: Page, how: 'click' | 'tap' = 'click'): Prom
   }).toPass({ intervals: [200], timeout: 15_000 });
 }
 
+/** Takes the first card for this device's own player whenever there is a choice, until told to stop. */
+export const chooseAlways = (page: Page, seat: number) =>
+  page.evaluate((seat) => {
+    setInterval(() => document.querySelector<HTMLButtonElement>(`[data-pick="${seat}:0"]:not(:disabled)`)?.click(), 250);
+  }, seat);
+
 export { snapshot };

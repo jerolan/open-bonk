@@ -55,3 +55,11 @@ Dec 24, 2026: native touch in the mobile browser is the next priority after the 
 - Reuse existing camera sensitivity and inversion preferences. Fixed ergonomic default layout with floating joystick; no custom control-layout editor in this increment.
 - Require landscape by displaying a rotate-device gate and preventing gameplay in portrait. Do not depend on browser orientation-lock or fullscreen permissions. [Screen Orientation standard](https://www.w3.org/TR/screen-orientation/) and [Pointer Events standard](https://www.w3.org/TR/pointerevents3/) describe browser constraints.
 - Automated regression coverage must include simultaneous movement/look/action touches, canceled contacts, transitions and existing keyboard/gamepad play. Real Safari on the reference iPhone 16 Pro must demonstrate a playable Run, including upgrades, dodge, pause/resume and a crowded late-run scene with measured frame performance. Emulation is supplementary, not physical-device proof.
+
+## Run economy and Loot Items (#20, #15) — design decisions agreed Dec 24, 2026
+
+- Earn Run Currency directly from enemy defeats. It is shared in Local Co-op, separate from Experience and persistent Sardines, and resets at the end of the Run.
+- Every Chest requires deliberate interaction and displays its price; no proximity purchase or free Chest. This supersedes the earlier no-Interact-control decision specifically for Chest purchases: use a contextual button, key, or touch affordance rather than a permanent extra touch control.
+- Opening a Chest grants a randomized Loot Item without a three-choice level-up screen or pausing the fight. Weapons and Passives remain the level-up pool; rarity belongs to Loot Items, with Common, Rare, Epic and Legendary tiers.
+- Completing a gong encounter unlocks a paid special Chest with improved rarity odds, not a free upgrade.
+- A guaranteed Legendary Chest may be present through seeded map generation, but never guaranteed to appear in a Run. Chest taxonomy, pricing, Luck, and co-op spending and reward rules are still being refined.

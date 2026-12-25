@@ -16,6 +16,8 @@ interface Contact {
   startY: number;
   x: number;
   y: number;
+  /** A completed tap of the same part shared its sample, so canceling this one revokes nothing. */
+  backed?: boolean;
 }
 
 /** The touchscreen as one input device. Knows fingers, not elements. */
@@ -67,9 +69,9 @@ export class TouchDevice {
   cancel(id: number): void {
     const contact = this.contacts.get(id);
     if (!contact) return; // A completed tap survives lostpointercapture.
-    const { part } = contact;
+    const { part, backed } = contact;
     const sampled = !this.pressed.delete(contact);
-    if (sampled && (part === 'jump' || part === 'buy' || part === 'dodge')) this.cancelPending?.(part);
+    if (sampled && !backed && (part === 'jump' || part === 'buy' || part === 'dodge')) this.cancelPending?.(part);
     this.contacts.delete(id);
   }
 
@@ -98,9 +100,13 @@ export class TouchDevice {
     }
     c.lookYaw = this.lookX * YAW;
     c.lookPitch = 0 - this.lookY * PITCH;
-    for (const { part } of this.pressed) {
+    for (const contact of this.pressed) {
+      const { part } = contact;
       if (part === 'pause') c.menu = true;
-      if (part === 'jump' || part === 'buy' || part === 'dodge') c[part] = true;
+      if (part === 'jump' || part === 'buy' || part === 'dodge') {
+        contact.backed = c[part];
+        c[part] = true;
+      }
     }
     this.pressed.clear();
     this.lookX = this.lookY = 0;

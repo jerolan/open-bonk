@@ -169,3 +169,15 @@ test('a cancel after sampling but before the next step revokes a pending Buy', (
   touch.cancel(1);
   expect(input.buy).toBe(false);
 });
+
+test('canceling a second Buy keeps the tap completed before it in the same sample', () => {
+  const input = new PlayInput();
+  const touch = new TouchDevice(part => { input[part] = false; });
+  touch.listen(true);
+  touch.press(1, 'buy', 400, 300);
+  touch.release(1);
+  touch.press(2, 'buy', 400, 300);
+  input.latch(TOUCH, touch.sample());
+  touch.cancel(2);
+  expect(input.buy).toBe(true);
+});

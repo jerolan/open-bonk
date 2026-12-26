@@ -14,6 +14,8 @@ export const text = (value: unknown) => String(value).replace(/[&<>"']/g, (c) =>
 
 const problems = (all: readonly string[]) => (all.length ? `<p class="problems" role="alert">${text(all.join('\n'))}</p>` : '');
 
+const status = (notice: string) => notice && `<p role="status" class="notice">${text(notice)}</p>`;
+
 /** What the parameter list shows, before a Run or during one. */
 export interface List {
   draft: Draft;
@@ -61,20 +63,20 @@ function given({ level, chests, crowd }: Scenario): string {
   return `Set up, not played: level ${level} with a Build chosen from ordinary offers, loot of ${chests} Chests${crowd ? `, ${crowd} enemies around` : ''}. Defeats start at zero.`;
 }
 
-export function setupView(list: List, wrong: readonly string[]): string {
+export function setupView(list: List, wrong: readonly string[], notice = ''): string {
   const { draft } = list;
   return `<div class="scrim"></div><section class="center panel lab" aria-label="Debug Lab">
     <h1>Debug Lab</h1>
     <p>A real Run with temporary rules. Nothing here is saved or paid.</p>
     <div class="lab-body">
-      ${problems(wrong)}
+      ${problems(wrong)}${status(notice)}
       <div><h2>Character</h2><div class="lab-row">${CATS.map((id) => `<button class="btn" data-action="cat:${id}" aria-pressed="${id === draft.character}">${CHARACTERS[id].name}</button>`).join('')}</div></div>
       <div><h2>Scenario</h2><div class="lab-row">${(Object.keys(SCENARIOS) as ScenarioId[]).map((id) => `<button class="btn" data-action="scenario:${id}" aria-pressed="${id === draft.scenario}">${SCENARIOS[id].name}</button>`).join('')}</div>
         <p class="about">${scenarioOf(draft.scenario).about} ${given(scenarioOf(draft.scenario))}</p></div>
       <div><h2><label for="seed">Seed</label></h2><div class="lab-row"><input id="seed" data-field="seed" inputmode="numeric" autocomplete="off" value="${text(draft.seed)}" /><button class="btn" data-action="roll">New seed</button></div></div>
       ${search(list)}
     </div>
-    <div class="lab-foot"><button class="btn primary" data-action="start">Start Run</button><button class="btn" data-action="reset">Reset all parameters</button></div>
+    <div class="lab-foot"><button class="btn primary" data-action="start">Start Run</button><button class="btn" data-action="import">Use a preset</button><button class="btn" data-action="reset">Reset all parameters</button></div>
   </section>`;
 }
 
@@ -94,11 +96,12 @@ export function pauseView(run: Run, setup: Setup, startedAt: number, speed: Spee
   return `<div class="scrim"></div><section class="center panel" aria-label="Paused">
     <h1>Paused</h1>
     <p>${origin(setup, startedAt)} The clock shows ${clock(run.time)}.</p>
-    ${notice && `<p role="status" class="notice">${text(notice)}</p>`}
+    ${status(notice)}
     <div class="stack">
       <button class="btn primary" data-action="resume">Resume</button>
       <div class="speeds" role="group" aria-label="Speed">${SPEEDS.map((s) => `<button class="btn" data-action="speed:${s}" aria-pressed="${s === speed}">${s}×</button>`).join('')}</div>
       <button class="btn" data-action="tune">Change parameters</button>
+      <button class="btn" data-action="export">Share preset</button>
       <button class="btn" data-action="restart">Start over</button>
       <button class="btn" data-action="setup">Change setup</button>
     </div>
@@ -113,11 +116,33 @@ export function resultView(run: Run, setup: Setup, startedAt: number): string {
     <dl class="tally"><dt>Clock</dt><dd>${clock(run.time)}</dd><dt>Played</dt><dd>${clock(run.time - startedAt)}</dd><dt>Level</dt><dd>${run.level}</dd><dt>Bonked</dt><dd>${run.kills}</dd></dl>
     <div class="stack">
       <button class="btn primary" data-action="restart">Start over</button>
+      <button class="btn" data-action="export">Share preset</button>
       ${run.canContinue ? '<button class="btn" data-action="endless">Continue in Endless Mode</button>' : ''}
       <button class="btn" data-action="setup">Change setup</button>
     </div>
   </section>`;
 }
+
+const page = (title: string, about: string, body: string, buttons: string) => `<div class="scrim"></div><section class="center panel lab" aria-label="${title}">
+    <h1>${title}</h1>
+    <p>${about}</p>
+    <div class="lab-body">${body}</div>
+    <div class="lab-foot">${buttons}<button class="btn" data-action="back">Back</button></div>
+  </section>`;
+
+export const exportView = (preset: string, notice = '') => page(
+  'Share preset',
+  'Begins the same Run again: rules, seed, Character and scenario. It does not replay what you did in it.',
+  `${status(notice)}<textarea aria-label="Preset" data-field="export" readonly rows="8">${text(preset)}</textarea>`,
+  '<button class="btn primary" data-action="copy">Copy</button>',
+);
+
+export const importView = (pasted: string, wrong: readonly string[]) => page(
+  'Use a preset',
+  'Paste all of it. It replaces the setup, and a Run begins only when you start one.',
+  `${problems(wrong)}<textarea aria-label="Preset" data-field="import" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off">${text(pasted)}</textarea>`,
+  '<button class="btn primary" data-action="load">Use preset</button><button class="btn" data-action="paste">Paste</button>',
+);
 
 /** Asked and reached are different things: a busy device takes fewer steps than asked. */
 export function speedText(asked: Speed, reached: SpeedMeter['reached']): string {

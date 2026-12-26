@@ -199,6 +199,56 @@ test('a higher speed takes more steps of the same length and tells what it reach
   expect(fast).toBeGreaterThan(ordinary * 1.5);
 });
 
+test('a preset carries an experiment to another browser, and a wrong one changes nothing', async ({ page, browser }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Kobe' }).click();
+  await page.getByRole('button', { name: 'Chest', exact: true }).click();
+  await page.getByLabel('Seed', { exact: true }).fill('77');
+  await page.getByRole('searchbox', { name: 'Parameters' }).fill('per defeat');
+  await parameter(page, 'Run Currency per defeat').fill('5');
+  await page.getByRole('button', { name: 'Start Run' }).click();
+  await until(page, (s) => (s.run?.time ?? 0) > s.startedAt);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Share preset' }).click();
+  await expect(page.getByLabel('Share preset')).toContainText('It does not replay what you did in it.');
+  // A browser without a clipboard leaves the text selected, or copies it the old way.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    document.execCommand = () => false;
+  });
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByLabel('Share preset').getByRole('status')).toContainText('copy it yourself');
+  const preset = await page.evaluate(() => document.querySelector('textarea')!.value.slice(document.querySelector('textarea')!.selectionStart, document.querySelector('textarea')!.selectionEnd));
+  expect(JSON.parse(preset)).toMatchObject({ character: 'kobe', seed: 77, scenario: { id: 'chest', version: 1 }, overrides: { 'economy.perDefeat': 5 }, observed: { phase: 'active', level: 9 } });
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Paused')).toBeVisible();
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(page.url());
+  await other.getByRole('button', { name: 'Use a preset' }).click();
+  const field = other.getByRole('textbox', { name: 'Preset' });
+  await field.fill(preset.replace('"version": 1', '"version": 3'));
+  await other.getByRole('button', { name: 'Use preset' }).click();
+  await expect(other.getByRole('alert')).toContainText('has version 3');
+  await other.getByRole('button', { name: 'Back' }).click();
+  await expect(other.getByLabel('Seed', { exact: true })).toHaveValue('1');
+  await expect(other.getByRole('button', { name: 'Taiga' })).toHaveAttribute('aria-pressed', 'true');
+
+  await other.getByRole('button', { name: 'Use a preset' }).click();
+  await field.fill(preset);
+  await other.getByRole('button', { name: 'Use preset' }).click();
+  await expect(other.getByLabel('Debug Lab').getByRole('status')).toHaveText('Preset ready.');
+  await other.getByRole('button', { name: 'Start Run' }).click();
+  const [a, b] = [(await snapshot(page)).setup, (await until(other, (s) => s.screen === 'playing')).setup];
+  expect(b).toEqual(a);
+  await other.keyboard.press('Escape');
+  await other.getByRole('button', { name: 'Change setup' }).click();
+  await other.getByRole('button', { name: 'Reset all parameters' }).click();
+  await other.getByRole('button', { name: 'Start Run' }).click();
+  expect((await until(other, (s) => s.runsStarted === 2)).setup).toEqual({ ...a!, overrides: {} });
+  await other.context().close();
+});
+
 test.describe('on an emulated phone in landscape', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
@@ -229,5 +279,21 @@ test.describe('on an emulated phone in landscape', () => {
     expect(run!.balance.economy.perDefeat).toBe(7);
     expect(speed.asked).toBe(2);
     await page.screenshot({ path: test.info().outputPath('play.png') });
+
+    await page.getByRole('button', { name: /pause/i }).tap();
+    await page.screenshot({ path: test.info().outputPath('pause.png') });
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Share preset' }).tap();
+    await page.getByRole('button', { name: 'Copy' }).tap();
+    await expect(page.getByLabel('Share preset').getByRole('status')).toHaveText('Copied.');
+    await page.screenshot({ path: test.info().outputPath('share.png') });
+    await page.getByRole('button', { name: 'Back' }).tap();
+    await page.getByRole('button', { name: 'Change setup' }).tap();
+    await page.getByRole('button', { name: 'Use a preset' }).tap();
+    await page.getByRole('button', { name: 'Paste' }).tap();
+    await expect(page.getByRole('textbox', { name: 'Preset' })).toHaveValue(/open-bonk-lab/);
+    await page.getByRole('button', { name: 'Use preset' }).tap();
+    await page.getByRole('button', { name: 'Start Run' }).tap();
+    expect((await until(page, (s) => s.runsStarted === 2)).setup).toMatchObject({ scenario: 'crowd', overrides: { 'economy.perDefeat': 7 } });
   });
 });

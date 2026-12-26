@@ -148,7 +148,12 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
     expect((await snapshot(page)).run!.purchases).toBe(0);
     await select();
     const ready = new RegExp(`Buy .+\\s*·\\s*${price}$`);
-    await expect(page.locator('.offer:visible')).toHaveText(coop ? [ready, ready] : [ready]);
+    // The same late Level-up can also open after the seat was taken.
+    await expect(async () => {
+      if (device !== 'keyboard') await play();
+      else if ((await snapshot(page)).screen === 'levelup') await page.keyboard.press('Enter');
+      await expect(page.locator('.offer:visible')).toHaveText(coop ? [ready, ready] : [ready], { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     if (device === 'pad') {
       // Pause and Buy in the same sample. A release behind the menu must not spend on Resume.
       await hold(page, 0, { buttons: [9, Y] });

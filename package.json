@@ -12,6 +12,7 @@
     "lab": "vite --config vite.lab.config.ts",
     "lab:build": "vite build --config vite.lab.config.ts",
     "check:isolation": "node scripts/check-isolation.mjs",
+    "lab:compare": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/lab-compare.ts",
     "balance:report": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/balance-report.ts",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",

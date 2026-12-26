@@ -1,0 +1,16 @@
+{
+ "format": "open-bonk-lab",
+ "version": 1,
+ "about": "Reproduces how the Run begins: rules, seed, Character and scenario. It is not a replay, because it does not hold what the player did.",
+ "build": "b52b354eaf8d",
+ "rules": "dfec8cde",
+ "scenario": {
+  "id": "boss",
+  "version": 1
+ },
+ "character": "taiga",
+ "seed": 3,
+ "overrides": {
+  "enemies.vacuum.hp": 2000
+ }
+}

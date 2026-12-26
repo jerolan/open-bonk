@@ -65,7 +65,7 @@ export function play(seed: number, cats: CharacterId[], policy: Policy, limit = 
   return drive(new Run({ seed, players: cats.map((character) => ({ character })) }), policy, limit);
 }
 
-export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: Action) => void) {
+export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: Action) => void, endless = Number.isFinite(limit)) {
   const { seed } = run;
   const cats = run.players.map(p => p.character);
   const seenChests = new Set<number>();
@@ -80,7 +80,7 @@ export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: A
   let inputs: PlayerInput[] = [];
   const damage = () => Math.round(run.players.reduce((sum, p) => sum + p.damageDealt, 0));
   for (let tick = 0; tick < limit * 60; tick++) {
-    if (run.phase === 'victory' && Number.isFinite(limit) && run.canContinue) run.continueEndless();
+    if (run.phase === 'victory' && endless && run.canContinue) run.continueEndless();
     while (run.phase === 'levelup') {
       const choices = run.offers.map(({ options }) => prefer(options));
       record?.(choices);

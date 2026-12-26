@@ -2,7 +2,7 @@ import { CHARACTERS } from '../src/sim/content.ts';
 import type { Run } from '../src/sim/run.ts';
 import { OFFICIAL } from '../src/sim/balance.ts';
 import { clock } from '../src/ui/menu.ts';
-import { PARAMETERS, read, type Parameter } from './catalog.ts';
+import { DOMAINS, PARAMETERS, read, type Domain, type Parameter } from './catalog.ts';
 import type { Draft } from './draft.ts';
 import { CATS } from './setup.ts';
 
@@ -16,13 +16,20 @@ function parameter(p: Parameter, typed: string | undefined): string {
   const official = read(OFFICIAL, p.path);
   const id = `param:${p.path}`;
   return `<div class="param${typed === undefined ? '' : ' changed'}">
-    <label for="${id}"><b>${p.name}</b><small>${p.description}</small><small>Official ${official} ${p.unit}, from ${p.min} to ${p.max}</small></label>
-    <span class="value"><input id="${id}" data-field="${id}" inputmode="decimal" autocomplete="off" value="${text(typed ?? official)}" />${p.unit}
+    <label for="${id}"><b>${p.name}</b><small>${p.description}</small><small>Official ${official}, from ${p.min} to ${p.max}${p.integer ? ', whole' : ''}</small></label>
+    <span class="value"><input id="${id}" data-field="${id}" inputmode="decimal" autocomplete="off" value="${text(typed ?? official)}" /><small>${p.unit}</small>
     <button class="btn" data-action="reset:${p.path}" aria-label="Reset ${p.name}">Reset</button></span>
   </div>`;
 }
 
-export function setupView(draft: Draft, wrong: readonly string[]): string {
+function domain(id: Domain, draft: Draft, open: boolean): string {
+  const all = PARAMETERS.filter((p) => p.domain === id);
+  const changed = all.filter((p) => draft.values[p.path] !== undefined).length;
+  return `<button class="btn domain" data-action="domain:${id}" aria-expanded="${open}">${DOMAINS[id]}<small>${changed ? `${changed} changed of ${all.length}` : all.length}</small></button>
+    ${open ? all.map((p) => parameter(p, draft.values[p.path])).join('') : ''}`;
+}
+
+export function setupView(draft: Draft, wrong: readonly string[], open: ReadonlySet<Domain>): string {
   return `<div class="scrim"></div><section class="center panel lab" aria-label="Debug Lab">
     <h1>Debug Lab</h1>
     <p>A real Run with temporary rules. Nothing here is saved or paid.</p>
@@ -30,7 +37,7 @@ export function setupView(draft: Draft, wrong: readonly string[]): string {
       ${problems(wrong)}
       <div><h2>Character</h2><div class="lab-row">${CATS.map((id) => `<button class="btn" data-action="cat:${id}" aria-pressed="${id === draft.character}">${CHARACTERS[id].name}</button>`).join('')}</div></div>
       <div><h2><label for="seed">Seed</label></h2><div class="lab-row"><input id="seed" data-field="seed" inputmode="numeric" autocomplete="off" value="${text(draft.seed)}" /><button class="btn" data-action="roll">New seed</button></div></div>
-      <div><h2>Parameters</h2>${PARAMETERS.map((p) => parameter(p, draft.values[p.path])).join('')}</div>
+      <div><h2>Parameters</h2>${(Object.keys(DOMAINS) as Domain[]).map((id) => domain(id, draft, open.has(id))).join('')}</div>
     </div>
     <div class="lab-foot"><button class="btn primary" data-action="start">Start Run</button><button class="btn" data-action="reset">Reset all parameters</button></div>
   </section>`;

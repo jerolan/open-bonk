@@ -65,6 +65,7 @@ npm run verify                                  # production build, rules, brows
 
 - `src/sim` holds the rules. It has no rendering, DOM or device code, and a seed plus inputs reproduces a Run.
 - `src/render`, `src/input` and `src/ui` present the Run and turn devices into inputs.
+- `src/sim/balance.ts` is the only place for the numbers of the game. [docs/balance.md](docs/balance.md) lists and explains them; `npm run balance:report` writes it again after a change.
 - `?seed=7` fixes the layout of enemies. `?speed=8` fast-forwards for regression checks only; it is not evidence of real-time performance.
 - `?report` adds a **Frame report** button to the pause, result and Nearby Co-op screens, for devices without a console. It covers the last minute of play and the connection, names no addresses or codes, and copies to the clipboard without sending anything.
 - `openBonk.snapshot()` in the browser console reports the Run, GPU resources and frame times.

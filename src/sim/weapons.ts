@@ -1,5 +1,3 @@
-import { COMET_DAMAGE, DRUM_DAMAGE, FROST_RANGE, FROST_SECONDS, HALO_BALLS, HIVE_SEEKERS, QUILL_COUNT, QUILL_DAMAGE } from './loot.ts';
-import { ENEMIES, EVOLUTIONS, WEAPONS } from './content.ts';
 import type { Run } from './run.ts';
 import { STEP, type EvolutionId, type Player, type Shot, type ShotLook, type WeaponId, type WeaponState } from './types.ts';
 import { passiveLevel } from './upgrades.ts';
@@ -27,7 +25,7 @@ const ATTACKS: Record<WeaponId | EvolutionId, Attack> = {
     for (let i = 0; i < coins; i++) {
       const target = run.nearestEnemy(p.x, p.z, 11 * p.stats.area)!;
       const angle = Math.atan2(target.x - p.x, target.z - p.z) + (i - (coins - 1) / 2) * 0.8;
-      shoot(run, p, 'amulet', angle, { speed: 17, life: 1.6, damage: 9, radius: 0.45, knock: 5, hits: w.level >= 2 ? 5 : 3, motion: { kind: 'seek' }, growth: w.level >= 4 ? 1.35 : 1 });
+      shoot(run, p, 'amulet', angle, { speed: 17, life: 1.6, damage: run.balance.weapons.amulet.damage, radius: 0.45, knock: 5, hits: w.level >= 2 ? 5 : 3, motion: { kind: 'seek' }, growth: w.level >= 4 ? 1.35 : 1 });
     }
     return true;
   },
@@ -37,7 +35,7 @@ const ATTACKS: Record<WeaponId | EvolutionId, Attack> = {
     follow(w, w.level >= 4 ? 2 : w.level >= 3 ? 1 : 0);
     if (w.level >= 5) {
       for (let i = 0; i < 6; i++) {
-        shoot(run, p, 'slam', p.facing + (i / 6) * Math.PI * 2, { speed: 13, life: 0.8, damage: 18, radius: 1.1, knock: 12, hits: 99 });
+        shoot(run, p, 'slam', p.facing + (i / 6) * Math.PI * 2, { speed: 13, life: 0.8, damage: run.balance.weapons.slam.waveDamage, radius: 1.1, knock: 12, hits: 99 });
       }
     }
     return true;
@@ -69,7 +67,7 @@ const ATTACKS: Record<WeaponId | EvolutionId, Attack> = {
     if (!target) return false;
     swipe(run, p, w);
     const angle = Math.atan2(target.x - p.x, target.z - p.z);
-    shoot(run, p, 'tornado', angle, { speed: 6.5, life: 3.2, damage: 13, radius: 1.7, knock: 0, hits: Infinity, motion: { kind: 'seek' }, rehit: 0.25, pull: 0.9 });
+    shoot(run, p, 'tornado', angle, { speed: 6.5, life: 3.2, damage: run.balance.weapons.tornado.damage, radius: 1.7, knock: 0, hits: Infinity, motion: { kind: 'seek' }, rehit: 0.25, pull: 0.9 });
     return true;
   },
   fortune(run, p, w) {
@@ -77,7 +75,7 @@ const ATTACKS: Record<WeaponId | EvolutionId, Attack> = {
     w.swings++;
     for (let i = 0; i < 4; i++) {
       const angle = p.facing + ((i + (w.swings % 2) / 2) / 4) * Math.PI * 2;
-      shoot(run, p, 'fortune', angle, { speed: 17, life: 1.8, damage: 14, radius: 0.6, knock: 5, hits: 6, motion: { kind: 'seek' }, growth: 1.2, splits: true });
+      shoot(run, p, 'fortune', angle, { speed: 17, life: 1.8, damage: run.balance.weapons.fortune.damage, radius: 0.6, knock: 5, hits: 6, motion: { kind: 'seek' }, growth: 1.2, splits: true });
     }
     return true;
   },
@@ -119,17 +117,18 @@ export function useWeapon(run: Run, p: Player, w: WeaponState): void {
   w.uses++;
   // Only a Weapon use triggers loot. Its shots, blasts and defeats cannot retrigger it.
   const { hive, comet } = p.loot;
+  const { weapons, loot } = run.balance;
   if (hive && w.uses % 3 === 0) {
-    const count = hive * HIVE_SEEKERS;
+    const count = hive * loot.hive.seekers;
     for (let i = 0; i < count; i++) {
-      shoot(run, p, 'amulet', i * Math.PI * 2 / count, { speed: 19, life: 1.3, damage: 12, radius: 0.5, knock: 3, hits: 3, motion: { kind: 'seek' } });
+      shoot(run, p, 'amulet', i * Math.PI * 2 / count, { speed: 19, life: 1.3, damage: loot.hive.damage, radius: 0.5, knock: 3, hits: 3, motion: { kind: 'seek' } });
     }
   }
   if (comet && w.uses % 2 === 0) {
     const target = run.nearestEnemy(p.x, p.z, 14 * p.stats.area) ?? p;
-    run.blast(p, 'meteors', target.x, target.z, 3.8 * p.stats.area, COMET_DAMAGE * comet, 9);
+    run.blast(p, 'meteors', target.x, target.z, 3.8 * p.stats.area, loot.comet.damage * comet, 9);
   }
-  const rest = (w.evolution ? EVOLUTIONS[w.evolution] : WEAPONS[w.id]).cooldown * p.stats.cooldown;
+  const rest = weapons[formOf(w)].cooldown * p.stats.cooldown;
   const copycat = passiveLevel(p, 'copycat');
   // The repeated attack counts too, so it never repeats itself.
   const again = copycat > 0 && w.uses % (6 - copycat) === 5 - copycat;
@@ -137,11 +136,12 @@ export function useWeapon(run: Run, p: Player, w: WeaponState): void {
 }
 
 export function reactLoot(run: Run, p: Player, action: 'dodge' | 'hurt' | 'jump'): void {
+  const { loot } = run.balance;
   if (action === 'jump') {
-    const count = (p.loot.quill ?? 0) * QUILL_COUNT;
+    const count = (p.loot.quill ?? 0) * loot.quill.count;
     for (let i = 0; i < count; i++) {
       shoot(run, p, 'slam', p.facing + i * Math.PI * 2 / count, {
-        speed: 14, life: 0.9, damage: QUILL_DAMAGE, radius: 0.6, knock: 6, hits: 3,
+        speed: 14, life: 0.9, damage: loot.quill.damage, radius: 0.6, knock: 6, hits: 3,
       });
     }
     return;
@@ -149,19 +149,19 @@ export function reactLoot(run: Run, p: Player, action: 'dodge' | 'hurt' | 'jump'
   if (action === 'hurt') {
     const { frost } = p.loot;
     if (!frost) return;
-    const reach = FROST_RANGE * p.stats.area;
-    run.enemiesNear(p.x, p.z, reach, (e) => { e.slowed = Math.max(e.slowed, frost * FROST_SECONDS); });
+    const reach = loot.frost.range * p.stats.area;
+    run.enemiesNear(p.x, p.z, reach, (e) => { e.slowed = Math.max(e.slowed, frost * loot.frost.seconds); });
     run.events.push({ type: 'blast', source: 'hiss', player: p.id, x: p.x, y: p.y + 0.5, z: p.z, reach });
     return;
   }
   const { drum, halo } = p.loot;
-  if (drum) run.blast(p, 'slam', p.x, p.z, 4.5 * p.stats.area, DRUM_DAMAGE * drum, 16);
+  if (drum) run.blast(p, 'slam', p.x, p.z, 4.5 * p.stats.area, loot.drum.damage * drum, 16);
   if (!halo) return;
-  const count = HALO_BALLS + halo - 1;
+  const count = loot.halo.balls + halo - 1;
   for (let i = 0; i < count; i++) {
     const angle = i * Math.PI * 2 / count;
     shoot(run, p, 'yarn', angle, {
-      speed: 0, life: 1.25, damage: 16, radius: 1, knock: 6, hits: Infinity, rehit: 0.4,
+      speed: 0, life: 1.25, damage: loot.halo.damage, radius: 1, knock: 6, hits: Infinity, rehit: 0.4,
       motion: { kind: 'orbit', distance: 2.6, angle, spin: 6 },
     });
   }
@@ -174,13 +174,14 @@ function swipe(run: Run, p: Player, w: WeaponState): boolean {
   const target = run.nearestEnemy(p.x, p.z, reach + 0.6);
   if (!target) return false;
   const angle = Math.atan2(target.x - p.x, target.z - p.z);
+  const { damage, spinDamage } = run.balance.weapons.claws;
   w.swings++;
   if (w.level >= 5 && w.swings % 3 === 0) {
-    slash(run, p, angle, Math.PI * 2, reach * 1.25, 26, 16);
+    slash(run, p, angle, Math.PI * 2, reach * 1.25, spinDamage, 16);
     return true;
   }
-  slash(run, p, angle, Math.PI * 0.75, reach, 12, 7);
-  if (w.level >= 2) slash(run, p, angle + Math.PI, Math.PI * 0.75, reach, 12, 7);
+  slash(run, p, angle, Math.PI * 0.75, reach, damage, 7);
+  if (w.level >= 2) slash(run, p, angle + Math.PI, Math.PI * 0.75, reach, damage, 7);
   return true;
 }
 
@@ -198,7 +199,7 @@ function slash(run: Run, p: Player, angle: number, arc: number, reach: number, d
 function jab(run: Run, p: Player, w: WeaponState): boolean {
   const target = run.nearestEnemy(p.x, p.z, 9 * p.stats.area);
   const angle = target ? Math.atan2(target.x - p.x, target.z - p.z) : p.facing;
-  const jabs = { speed: 21, life: 0.42 * p.stats.area, damage: 4, radius: 0.35, knock: 2.5, hits: w.level >= 2 ? 3 : 1 };
+  const jabs = { speed: 21, life: 0.42 * p.stats.area, damage: run.balance.weapons.jabs.damage, radius: 0.35, knock: 2.5, hits: w.level >= 2 ? 3 : 1 };
   const wobble = ((w.swings++ % 3) - 1) * 0.1;
   for (const spread of w.level >= 4 ? [-0.4, 0, 0.4] : [0]) shoot(run, p, 'jabs', angle + wobble + spread, jabs);
   if (w.level >= 5 && w.echoes === 0) for (let i = 0; i < 14; i++) shoot(run, p, 'jabs', angle + (i / 14) * Math.PI * 2, jabs);
@@ -212,7 +213,7 @@ function pound(run: Run, p: Player, w: WeaponState): boolean {
   const target = run.nearestEnemy(p.x, p.z, 5 * p.stats.area);
   const angle = target ? Math.atan2(target.x - p.x, target.z - p.z) : p.facing;
   const reach = (w.level >= 2 ? 4.3 : 3.2) * p.stats.area;
-  run.blast(p, 'slam', p.x + Math.sin(angle) * 1.4, p.z + Math.cos(angle) * 1.4, reach, 24, 15);
+  run.blast(p, 'slam', p.x + Math.sin(angle) * 1.4, p.z + Math.cos(angle) * 1.4, reach, run.balance.weapons.slam.damage, 15);
   return true;
 }
 
@@ -224,7 +225,7 @@ function ring(run: Run, p: Player, w: WeaponState, balls: number, distance: numb
     shoot(run, p, 'yarn', angle, {
       speed: 0,
       life: w.level >= 2 ? 3 : 2.3,
-      damage: 11,
+      damage: run.balance.weapons.yarn.damage,
       // Wide enough to also catch what already bites the player.
       radius: w.level >= 2 ? 1.1 : 0.8,
       knock: w.level >= 4 ? 17 : 5,
@@ -258,14 +259,14 @@ function meteor(run: Run, p: Player, w: WeaponState): boolean {
 const ENDINGS: Partial<Record<ShotLook, (run: Run, s: Shot, p: Player) => void>> = {
   hairball(run, s, p) {
     const level = p.weapons.find((w) => w.id === 'hairball')?.level ?? 1;
-    run.blast(p, 'hairball', s.x, s.z, 1.8 * p.stats.area, 14, 4);
-    shoot(run, p, 'puddle', 0, { x: s.x, z: s.z, speed: 0, life: level >= 4 ? 6 : 3, damage: 6, radius: level >= 2 ? 2.9 : 2, knock: 0, hits: Infinity, rehit: 0.4, sticky: true });
+    run.blast(p, 'hairball', s.x, s.z, 1.8 * p.stats.area, run.balance.weapons.hairball.damage, 4);
+    shoot(run, p, 'puddle', 0, { x: s.x, z: s.z, speed: 0, life: level >= 4 ? 6 : 3, damage: run.balance.weapons.hairball.puddleDamage, radius: level >= 2 ? 2.9 : 2, knock: 0, hits: Infinity, rehit: 0.4, sticky: true });
   },
   puddle(run, s, p) {
     const level = p.weapons.find((w) => w.id === 'hairball')?.level ?? 1;
-    if (level >= 5) run.blast(p, 'hairball', s.x, s.z, s.radius * 1.3, 40, 22);
+    if (level >= 5) run.blast(p, 'hairball', s.x, s.z, s.radius * 1.3, run.balance.weapons.hairball.burstDamage, 22);
   },
-  meteors: (run, s, p) => run.blast(p, 'meteors', s.x, s.z, 2.9 * p.stats.area, 34, 14),
+  meteors: (run, s, p) => run.blast(p, 'meteors', s.x, s.z, 2.9 * p.stats.area, run.balance.weapons.meteors.damage, 14),
 };
 
 // --- Shots ----------------------------------------------------------------------
@@ -346,7 +347,7 @@ function strike(run: Run, s: Shot, owner: Player): void {
   }
   if (s.pull) {
     run.enemiesNear(s.x, s.z, s.radius * 2.2, (e, dx, dz, d) => {
-      const pull = s.pull * ENEMIES[e.type].push;
+      const pull = s.pull * run.balance.enemies[e.type].push;
       e.kx -= (dx / d) * pull;
       e.kz -= (dz / d) * pull;
     });
@@ -362,7 +363,7 @@ function strike(run: Run, s: Shot, owner: Player): void {
     s.damage *= s.growth;
     if (s.splits) {
       const angle = Math.atan2(s.vx, s.vz) + (s.hits % 2 ? 2 : -2);
-      shoot(run, owner, 'amulet', angle, { x: e.x, z: e.z, speed: 15, life: 0.9, damage: 9, radius: 0.45, knock: 3, hits: 2, motion: { kind: 'seek' } });
+      shoot(run, owner, 'amulet', angle, { x: e.x, z: e.z, speed: 15, life: 0.9, damage: run.balance.weapons.fortune.splitDamage, radius: 0.45, knock: 3, hits: 2, motion: { kind: 'seek' } });
     }
   });
 }

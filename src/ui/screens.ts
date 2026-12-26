@@ -97,7 +97,7 @@ export const lootList = (run: Run) =>
       const items = LOOT.filter((item) => p.loot[item.id]);
       if (!items.length) return '';
       return `<section><h2>P${i + 1} · ${CHARACTERS[p.character].name}</h2>
-      <ul aria-label="Player ${i + 1} loot">${items.map((item) => `<li><b>${item.name} ×${p.loot[item.id]}</b> ${item.effect}</li>`).join('')}</ul></section>`;
+      <ul aria-label="Player ${i + 1} loot">${items.map((item) => `<li><b>${item.name} ×${p.loot[item.id]}</b> ${item.effect(run.balance.loot)}</li>`).join('')}</ul></section>`;
     })
     .join('');
 

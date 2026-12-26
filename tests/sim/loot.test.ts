@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { OFFICIAL } from '../../src/sim/balance.ts';
 import { deriveStats } from '../../src/sim/upgrades.ts';
 import { LOOT, type Loot } from '../../src/sim/loot.ts';
 import { act, advance, newRun } from './helpers.ts';
@@ -8,7 +9,7 @@ function equipped(loot: Loot) {
   run.enemies.length = 0;
   const p = run.players[0];
   p.loot = loot;
-  p.stats = deriveStats(p);
+  p.stats = deriveStats(p, OFFICIAL);
   return { run, p };
 }
 
@@ -163,6 +164,6 @@ it('Star Tail follows a second long-range Amulet attack', () => {
 });
 
 it('describes the per-Weapon counters and the limits on Frost Bib', () => {
-  for (const id of ['hive', 'comet']) expect(LOOT.find(item => item.id === id)!.effect).toMatch(/weapon/i);
-  expect(LOOT.find(item => item.id === 'frost')!.effect).toMatch(/survive.*non-boss/i);
+  for (const id of ['hive', 'comet']) expect(LOOT.find(item => item.id === id)!.effect(OFFICIAL.loot)).toMatch(/weapon/i);
+  expect(LOOT.find(item => item.id === 'frost')!.effect(OFFICIAL.loot)).toMatch(/survive.*non-boss/i);
 });

@@ -14,6 +14,10 @@
 .lab input { font: inherit; font-size: 22px; width: 7.5em; color: var(--ink); background: var(--paper); border: 3px solid var(--ink); padding: 5px 8px; user-select: text; -webkit-user-select: text; }
 .lab input:focus-visible { outline: 4px solid var(--gold); }
 .lab input[aria-invalid='true'] { outline: 4px solid var(--hot); }
+.lab .domain { display: flex; justify-content: space-between; gap: 14px; width: 100%; margin-top: 8px; text-align: left; }
+.lab .domain::before { content: '+' / ''; }
+.lab .domain[aria-expanded='true']::before { content: '-' / ''; }
+.lab .domain small { margin-left: auto; }
 .param { display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center; background: #2b2742; padding: 8px 12px; }
 .param b { color: var(--gold); }
 .param small { display: block; font-weight: 400; font-size: 13px; line-height: 1.35; }

@@ -1,4 +1,5 @@
-import { CHARACTERS, EVOLUTIONS, INSTANTS, PASSIVE_SLOTS, PASSIVES, UPGRADES, WEAPON_SLOTS, WEAPONS } from './content.ts';
+import type { Balance } from './balance.ts';
+import { EVOLUTIONS, INSTANTS, PASSIVE_SLOTS, PASSIVES, UPGRADES, WEAPON_SLOTS, WEAPONS } from './content.ts';
 import { LOOT } from './loot.ts';
 import type { Rng } from './rng.ts';
 import type { EvolutionId, PassiveId, Player, Stats, UpgradeId, WeaponId, WeaponState } from './types.ts';
@@ -65,7 +66,7 @@ export function rollOffer(p: Player, rng: Rng): LevelUpOffer {
 }
 
 /** Adds a Weapon level, Passive level or Evolution to one player's Build. */
-export function grant(p: Player, id: UpgradeId): void {
+export function grant(p: Player, id: UpgradeId, balance: Balance): void {
   if (id in WEAPONS) {
     const owned = p.weapons.find((w) => w.id === id);
     if (owned) owned.level++;
@@ -76,7 +77,7 @@ export function grant(p: Player, id: UpgradeId): void {
   } else if (id in PASSIVES) {
     p.passives[id as PassiveId] = passiveLevel(p, id as PassiveId) + 1;
     const before = p.stats.maxHp;
-    p.stats = deriveStats(p);
+    p.stats = deriveStats(p, balance);
     p.hp += p.downed ? 0 : Math.max(0, p.stats.maxHp - before);
   }
 }
@@ -84,21 +85,22 @@ export function grant(p: Player, id: UpgradeId): void {
 export const createWeapon = (id: WeaponId): WeaponState => ({ id, level: 1, evolution: null, cooldown: 0.6, swings: 0, uses: 0, echoes: 0, echoIn: 0 });
 
 /** Always computed from the Character and the Build, so effects cannot pile up twice. */
-export function deriveStats(p: Pick<Player, 'character' | 'passives' | 'loot'>): Stats {
-  const stats = { ...CHARACTERS[p.character].stats };
+export function deriveStats(p: Pick<Player, 'character' | 'passives' | 'loot'>, { characters, passives, loot }: Balance): Stats {
+  const stats: Stats = { ...characters[p.character] };
   const level = (id: PassiveId) => p.passives[id] ?? 0;
-  stats.cooldown *= 0.76 ** level('catnip');
-  stats.area *= 1 + 0.25 * level('paws');
-  stats.speed *= 1 + 0.1 * level('zoomies');
-  stats.dodgeCooldown *= 0.8 ** level('zoomies');
-  stats.pickupRadius *= 1 + 0.7 * level('whiskers');
-  stats.maxHp += 35 * level('tuna');
-  stats.regen += 0.7 * level('tuna');
-  stats.damage *= 1 + 0.3 * level('post');
-  stats.luck += 0.9 * level('bell');
-  for (const item of LOOT) item.apply?.(stats, p.loot[item.id] ?? 0);
+  stats.cooldown *= passives.catnip.cooldown ** level('catnip');
+  stats.area *= 1 + passives.paws.area * level('paws');
+  stats.speed *= 1 + passives.zoomies.speed * level('zoomies');
+  stats.dodgeCooldown *= passives.zoomies.dodgeCooldown ** level('zoomies');
+  stats.pickupRadius *= 1 + passives.whiskers.pickup * level('whiskers');
+  stats.maxHp += passives.tuna.maxHp * level('tuna');
+  stats.regen += passives.tuna.regen * level('tuna');
+  stats.damage *= 1 + passives.post.damage * level('post');
+  stats.luck += passives.bell.luck * level('bell');
+  for (const item of LOOT) item.apply?.(stats, p.loot[item.id] ?? 0, loot);
   return stats;
 }
 
 /** Experience needed to go from `level` to the next one. */
-export const experienceFor = (level: number) => Math.round(4 + (level - 1) * 4 + (level - 1) ** 1.8 * 0.9);
+export const experienceFor = (level: number, { experienceBase, experienceStep, experienceCurve }: Balance['progression']) =>
+  Math.round(experienceBase + (level - 1) * experienceStep + (level - 1) ** 1.8 * experienceCurve);

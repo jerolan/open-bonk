@@ -1,10 +1,6 @@
-import { ENEMIES } from './content.ts';
 import { Rng } from './rng.ts';
 import type { Run } from './run.ts';
 import { STEP, type Enemy, type EnemyId, type WaveMoment } from './types.ts';
-
-/** In Endless Mode it keeps coming back, stronger every time. */
-const BOSS_RETURNS = 5 * 60;
 
 /** A sudden crowd, announced to the players. */
 interface Surge {
@@ -26,11 +22,11 @@ const SURGES: Surge[] = [
   { minute: 17.5, what: 'siege', crowd: { bear: 4, bunny: 16, toadstool: 4 } },
 ];
 
-/** Who joins the ordinary crowd, from which minute, how often and up to how many at once. */
-const MIX: { type: EnemyId; from: number; share: number; most: number }[] = [
-  { type: 'bear', from: 9.5, share: 0.035, most: 12 },
-  { type: 'toadstool', from: 5.5, share: 0.08, most: 14 },
-  { type: 'bunny', from: 2, share: 0.2, most: 60 },
+/** Who joins the ordinary crowd, from which minute and up to how many at once. */
+const MIX: { type: 'bear' | 'toadstool' | 'bunny'; from: number; most: number }[] = [
+  { type: 'bear', from: 9.5, most: 12 },
+  { type: 'toadstool', from: 5.5, most: 14 },
+  { type: 'bunny', from: 2, most: 60 },
 ];
 
 /** Endless Mode never runs out: every surge is bigger than the last. */
@@ -39,11 +35,6 @@ const endlessSurge = (n: number, minute: number): Surge => ({
   what: n % 2 ? 'stampede' : 'siege',
   crowd: n % 2 ? { rat: 50 + n * 8, bunny: 14 + n * 3 } : { bear: 5 + n, toadstool: 8 + n, bunny: 12 + n * 2 },
 });
-
-const MAX_ENEMIES = 420;
-/** Pressure breathes: most of each cycle is calm enough to enjoy a strong Build. */
-const CYCLE_SECONDS = 60;
-const CALM_SECONDS = 36;
 
 /** Decides who arrives and when. It looks at the clock and the chosen Challenge Modifiers, never at how strong the players are. */
 export class Waves {
@@ -90,14 +81,15 @@ export class Waves {
   /** The next one, if there is a next one, takes a while to be delivered. */
   bossBeaten(): void {
     this.bossesBeaten++;
-    this.nextBoss = this.run.time + BOSS_RETURNS;
+    this.nextBoss = this.run.time + this.run.balance.progression.bossReturns;
     this.warned = false;
   }
 
   /** Who a chest guard or pack member is at this point of the Run; `roll` is 0..1. */
   recruit(roll: number): EnemyId {
     const minutes = this.run.time / 60;
-    for (const { type, from, share } of MIX) if (minutes >= from && (roll -= share * 2) < 0) return type;
+    const { enemies } = this.run.balance;
+    for (const { type, from } of MIX) if (minutes >= from && (roll -= enemies[type].share * 2) < 0) return type;
     return 'rat';
   }
 
@@ -115,14 +107,15 @@ export class Waves {
 
   private trickle(minutes: number): void {
     const { run } = this;
-    const calm = run.time % CYCLE_SECONDS < CALM_SECONDS;
+    const { cycleSeconds, calmSeconds, calmPressure, peakPressure, bossPressure, spawnBase, spawnGrowth, maxEnemies } = run.balance.progression;
+    const calm = run.time % cycleSeconds < calmSeconds;
     // The opening stays gentle, and the boss deserves some room.
-    const rhythm = minutes < 1 ? 1 : run.boss ? 0.45 : calm ? 0.7 : 1.45;
+    const rhythm = minutes < 1 ? 1 : run.boss ? bossPressure : calm ? calmPressure : peakPressure;
     const endless = run.endless ? 1 + (minutes - this.endlessFrom) * 0.12 : 1;
-    this.budget += (0.4 + minutes * 0.75) * rhythm * endless * (run.players.length > 1 ? 1.6 : 1) * run.challenge.quantity * STEP;
+    this.budget += (spawnBase + minutes * spawnGrowth) * rhythm * endless * (run.players.length > 1 ? 1.6 : 1) * run.challenge.quantity * STEP;
     while (this.budget >= 1) {
       this.budget -= 1;
-      if (run.enemies.length >= MAX_ENEMIES) continue;
+      if (run.enemies.length >= maxEnemies) continue;
       const { x, z } = this.edgeOfSight();
       run.spawnEnemy(this.pick(minutes), x, z);
     }
@@ -130,9 +123,9 @@ export class Waves {
 
   private pick(minutes: number): EnemyId {
     let roll = this.rng.next();
-    for (const { type, from, share, most } of MIX) {
+    for (const { type, from, most } of MIX) {
       if (minutes < from) continue;
-      roll -= share;
+      roll -= this.run.balance.enemies[type].share;
       if (roll < 0) return this.run.enemies.reduce((n, e) => n + +(e.type === type), 0) < most ? type : 'rat';
     }
     return 'rat';
@@ -145,7 +138,7 @@ export class Waves {
     const from = this.rng.range(0, Math.PI * 2);
     for (const [type, count] of Object.entries(crowd) as [EnemyId, number][]) {
       const total = Math.round(count * (run.players.length > 1 ? 1.5 : 1) * run.challenge.quantity);
-      for (let i = 0; i < total && run.enemies.length < MAX_ENEMIES; i++) {
+      for (let i = 0; i < total && run.enemies.length < run.balance.progression.maxEnemies; i++) {
         const a = from + this.rng.range(-0.75, 0.75);
         const { x, z } = this.inside(around, a, this.rng.range(18, 27));
         run.spawnEnemy(type, x, z);
@@ -159,7 +152,7 @@ export class Waves {
     const around = this.rng.pick(run.players.filter((p) => !p.downed));
     const { x, z } = this.inside(around, this.rng.range(0, Math.PI * 2), 20);
     const boss = run.spawnEnemy('vacuum', x, z);
-    boss.hp = boss.maxHp = ENEMIES.vacuum.hp * (run.players.length > 1 ? 1.6 : 1) * 1.8 ** this.bossesBeaten * run.challenge.might;
+    boss.hp = boss.maxHp = run.balance.enemies.vacuum.hp * (run.players.length > 1 ? 1.6 : 1) * run.balance.progression.bossGrowth ** this.bossesBeaten * run.challenge.might;
     boss.timer = 2.5;
     run.events.push({ type: 'wave', what: 'boss' });
   }

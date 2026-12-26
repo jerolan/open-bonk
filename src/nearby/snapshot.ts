@@ -213,7 +213,7 @@ export function applySnapshot(run: Run, s: Snapshot, alpha: number): void {
     mine.weapons = weapons.map((w) => ({ ...createWeapon(w.id), level: w.level, evolution: w.evolution }));
     mine.passives = Object.fromEntries(passives.map((x) => [x.id, x.level]));
     mine.loot = Object.fromEntries(loot.map((x) => [x.id, x.stacks]));
-    mine.stats = deriveStats(mine);
+    mine.stats = deriveStats(mine, run.balance);
   });
 
   const { world } = run;

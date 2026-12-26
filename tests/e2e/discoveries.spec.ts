@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { OFFICIAL } from '../../src/sim/balance.ts';
 import { LOOT } from '../../src/sim/loot.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { snapshot, startSolo, until, watchErrors, type Snapshot } from './helpers.ts';
@@ -193,7 +194,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
       const mark = { Common: '◇', Rare: '◆', Epic: '✦', Legendary: '★' }[item.rarity];
       const toast = page.locator('.toast.loot').nth(i);
       await expect(toast.locator('b')).toHaveText(`${mark} ${item.rarity} · ${item.name} ×1`);
-      await expect(toast).toContainText(item.effect);
+      await expect(toast).toContainText(item.effect(OFFICIAL.loot));
       if (device === 'keyboard') expect(item.id).toBe('ripple');
     }
     // Buying never pauses the Run; only XP that lands meanwhile may.
@@ -233,7 +234,7 @@ for (const device of ['keyboard', 'pad', 'touch', 'coop', 'gong', 'legendary']) 
         const item = LOOT.find(item => p.loot[item.id] === 1)!;
         const list = paused.getByRole('list', { name: `Player ${i + 1} loot` });
         await expect(list).toContainText(`${item.name} ×1`);
-        await expect(list).toContainText(item.effect);
+        await expect(list).toContainText(item.effect(OFFICIAL.loot));
       }
     }
     expect(errors).toEqual([]);

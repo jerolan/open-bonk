@@ -1,7 +1,7 @@
 import { newRun } from './new-run.ts';
 import type { Run } from '../../src/sim/run.ts';
 import { IDLE, type CharacterId, type Player, type PlayerInput } from '../../src/sim/types.ts';
-import { FIRST_CHEST_PRICE, chestPrice } from '../../src/sim/loot.ts';
+import { chestPrice } from '../../src/sim/loot.ts';
 
 export type Policy = 'none' | 'idle' | 'strategic' | 'greedy';
 const priority = [
@@ -9,6 +9,9 @@ const priority = [
   'springs', 'zoomies', 'yarn', 'jabs', 'hairball', 'whiskers', 'copycat', 'hiss', 'snack', 'boo', 'shiny',
 ];
 export type Action = PlayerInput[] | number[];
+
+/** The rules of that Run. The original game, which `economy.mjs` also drives, has no balance of its own. */
+const priceIn = (run: Run, bought: number, legendary: boolean) => chestPrice(bought, legendary, run.balance?.economy);
 
 function steerCat(run: Run, p: Player, tick: number, policy: Policy, seenChests: Set<number>, seenLegendary: Set<number>): PlayerInput {
   if (p.downed) return IDLE;
@@ -20,11 +23,11 @@ function steerCat(run: Run, p: Player, tick: number, policy: Policy, seenChests:
   }
   if (policy === 'idle') return IDLE;
 
-  const price = chestPrice(run.purchases, false);
+  const price = priceIn(run, run.purchases, false);
   const crown = nearby.find(d => d.chest!.name === 'Legendary Chest');
   const save = policy === 'strategic' && crown && distance(crown) < 26;
   const target = policy === 'none' ? undefined : save ? crown : nearby.find(d =>
-    distance(d) <= (policy === 'greedy' ? 38 : 30) && run.currency >= chestPrice(run.purchases, d.chest!.name === 'Legendary Chest'));
+    distance(d) <= (policy === 'greedy' ? 38 : 30) && run.currency >= priceIn(run, run.purchases, d.chest!.name === 'Legendary Chest'));
 
   const ally = run.players.find(other => other.downed);
   const a = Math.atan2(p.z, p.x) + 0.42;
@@ -33,7 +36,7 @@ function steerCat(run: Run, p: Player, tick: number, policy: Policy, seenChests:
   const scout = policy !== 'none' && run.currency >= price && !save;
   const route = scout ? run.world.landmarks[1 + Math.floor(run.time / 15) % (run.world.landmarks.length - 1)] :
     { x: radius * Math.cos(a), z: radius * Math.sin(a) };
-  const goal = ally ?? (target && (!save || run.currency >= chestPrice(run.purchases, true)) ? target : route);
+  const goal = ally ?? (target && (!save || run.currency >= priceIn(run, run.purchases, true)) ? target : route);
 
   const length = Math.max(1, distance(goal));
   const heading = Math.atan2(goal.z - p.z, goal.x - p.x);
@@ -100,7 +103,7 @@ export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: A
       if (inputs[p.id].buy && !offer.reason) quote ??= offer;
     }
     run.step(inputs);
-    if (first === null && run.currency >= FIRST_CHEST_PRICE) first = Math.round(run.time);
+    if (first === null && run.currency >= priceIn(run, 0, false)) first = Math.round(run.time);
     if (quote?.chest.done) {
       boughtAt ??= Math.round(run.time);
       spend += quote.price;

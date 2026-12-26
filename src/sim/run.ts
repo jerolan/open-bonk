@@ -1,7 +1,6 @@
 import { OFFICIAL, type Balance } from './balance.ts';
 import { behave, bites } from './behaviors.ts';
 import { CHARACTERS, ENEMIES, EVOLUTIONS, MODIFIERS } from './content.ts';
-import { CURRENCY_PER_DEFEAT } from './loot.ts';
 import { Discoveries } from './discoveries.ts';
 import { SpatialGrid } from './grid.ts';
 import { Rng } from './rng.ts';
@@ -49,8 +48,6 @@ export const REVIVE_RANGE = 3;
 /** Seconds for the first revival; the second takes twice as long, and so on. */
 const REVIVE_TIME = 2.5;
 const MAX_GEMS = 350;
-/** Chance that an enemy leaves a bigger pickup, before luck. */
-const LUCKY_DROP = 0.04;
 /** Distance at which sleeping guards notice a player. */
 const WAKE_RANGE = 9;
 /** Enemies further away than this from everyone come back into play. */
@@ -170,22 +167,20 @@ export class Run {
     return this.time / 60;
   }
 
-  /** Enemies harden with time, never with the players' power, so a strong Build stays strong. */
   private get toughness(): number {
-    return (1 + this.minutes * 0.3 + this.minutes ** 2 * 0.04) * this.challenge.might;
+    return (1 + this.minutes * this.balance.progression.toughness + this.minutes ** 2 * this.balance.progression.toughnessCurve) * this.challenge.might;
   }
 
-  /** Enemies also hit harder and move faster as the Run goes on. */
   private get menace(): number {
-    return (1 + this.minutes * 0.08) * this.challenge.might;
+    return (1 + this.minutes * this.balance.progression.menace) * this.challenge.might;
   }
 
   get haste(): number {
-    return (1 + Math.min(0.35, this.minutes * 0.02)) * this.challenge.speed;
+    return (1 + Math.min(this.balance.progression.hasteMax, this.minutes * this.balance.progression.haste)) * this.challenge.speed;
   }
 
   get experienceNeeded(): number {
-    return experienceFor(this.level);
+    return experienceFor(this.level, this.balance.progression);
   }
 
   /** Takes one of the offered Upgrades. Returns false when that player has nothing to choose. */
@@ -206,7 +201,7 @@ export class Run {
 
   /** Adds one Upgrade to a player's Build and applies one-time treats. */
   give(p: Player, id: UpgradeId): void {
-    grant(p, id);
+    grant(p, id, this.balance);
     this.useInstant(p, id);
     if (id in EVOLUTIONS) this.events.push({ type: 'evolved', player: p.id, id: id as EvolutionId });
   }
@@ -235,7 +230,7 @@ export class Run {
   spawnEnemy(type: EnemyId, x: number, z: number): Enemy {
     const def = ENEMIES[type];
     const y = this.world.height(x, z);
-    const hp = def.hp * this.toughness;
+    const hp = this.balance.enemies[type].hp * this.toughness;
     const enemy: Enemy = {
       id: this.nextEnemyId++,
       type,
@@ -269,7 +264,7 @@ export class Run {
   }
 
   private createPlayer(id: number, character: CharacterId, item: WeaponId, count: number): Player {
-    const def = CHARACTERS[character];
+    const stats = deriveStats({ character, passives: {}, loot: {} }, this.balance);
     const x = count > 1 ? (id - (count - 1) / 2) * 5 : 0;
     const y = this.world.height(x, 0);
     return {
@@ -294,13 +289,13 @@ export class Run {
       dodgeX: 0,
       dodgeZ: 0,
       dodgeHits: new Set(),
-      hp: def.stats.maxHp,
+      hp: stats.maxHp,
       invulnerable: 0,
       downed: false,
       revival: 0,
       downs: 0,
       loot: {},
-      stats: deriveStats({ character, passives: {}, loot: {} }),
+      stats,
       weapons: [createWeapon(item)],
       passives: {},
       kills: 0,
@@ -380,16 +375,17 @@ export class Run {
 
   private land(p: Player): void {
     const level = passiveLevel(p, 'springs');
-    if (level && !p.downed) this.blast(p, 'springs', p.x, p.z, (2 + level) * p.stats.area, 8 + 10 * level, 18);
+    if (level && !p.downed) this.blast(p, 'springs', p.x, p.z, (2 + level) * p.stats.area, this.balance.passives.springs.damageBase + this.balance.passives.springs.damage * level, 18);
   }
 
   private bonkWithDodge(p: Player): void {
     const level = passiveLevel(p, 'zoomies');
     if (!level || p.downed) return;
+    const { damageBase, damage } = this.balance.passives.zoomies;
     this.enemiesNear(p.x, p.z, 1.4, (e, dx, dz, d) => {
       if (p.dodgeHits.has(e.id)) return;
       p.dodgeHits.add(e.id);
-      this.hurtEnemy(e, (8 + 12 * level) * p.stats.damage, p, dx / d, dz / d, 14);
+      this.hurtEnemy(e, (damageBase + damage * level) * p.stats.damage, p, dx / d, dz / d, 14);
     });
   }
 
@@ -434,7 +430,7 @@ export class Run {
       this.events.push({ type: 'revived', player: p.id });
       // Clears breathing room so the revived player is not caught at once.
       this.enemiesNear(p.x, p.z, 7, (e, dx, dz, d) => {
-        const push = 22 * ENEMIES[e.type].push;
+        const push = 22 * this.balance.enemies[e.type].push;
         e.kx += (dx / d) * push;
         e.kz += (dz / d) * push;
       });
@@ -465,7 +461,7 @@ export class Run {
       e.flash = Math.max(0, e.flash - STEP);
       e.attack = Math.max(0, e.attack - STEP);
       e.slowed = Math.max(0, e.slowed - STEP);
-      const def = ENEMIES[e.type];
+      const def = this.balance.enemies[e.type];
       const target = this.nearestPlayer(e.x, e.z);
       if (e.asleep && target && Math.hypot(target.x - e.x, target.z - e.z) < WAKE_RANGE) e.asleep = false;
       if (target && !e.asleep) {
@@ -500,7 +496,7 @@ export class Run {
   }
 
   private separate(e: Enemy): void {
-    const heavy = ENEMIES[e.type].push < 0.5;
+    const heavy = this.balance.enemies[e.type].push < 0.5;
     this.grid.near(e.x, e.z, e.radius + 1, (o) => {
       if (o === e) return;
       const dx = e.x - o.x;
@@ -566,15 +562,16 @@ export class Run {
     e.hp -= amount;
     e.flash = 0.12;
     e.asleep = false;
-    e.kx += kx * knock * ENEMIES[e.type].push;
-    e.kz += kz * knock * ENEMIES[e.type].push;
+    const { push, xp } = this.balance.enemies[e.type];
+    e.kx += kx * knock * push;
+    e.kz += kz * knock * push;
     p.damageDealt += amount;
     this.events.push({ type: 'hit', x: e.x, y: e.y + 1, z: e.z, amount, crit });
     if (e.hp > 0) return;
     e.dead = true;
     p.kills++;
     this.kills++;
-    this.currency += CURRENCY_PER_DEFEAT;
+    this.currency += this.balance.economy.perDefeat;
     this.events.push({ type: 'kill', x: e.x, y: e.y, z: e.z, enemy: e.type });
     this.discoveries.enemyKilled(e);
     // What was already in the air still lands; the rest dies with its owner.
@@ -583,14 +580,14 @@ export class Run {
       this.bossDefeated = true;
       this.waves.bossBeaten();
     }
-    const lucky = this.lootRng.chance(LUCKY_DROP * p.stats.luck);
-    this.dropExperience(e.x, e.z, ENEMIES[e.type].xp * (lucky ? 5 : 1));
+    const lucky = this.lootRng.chance(this.balance.rarity.luckyDrop * p.stats.luck);
+    this.dropExperience(e.x, e.z, xp * (lucky ? 5 : 1));
   }
 
   /** Marks a circle where something is about to land. */
   threaten(kind: HazardKind, e: Enemy, x: number, z: number, radius: number, total: number): void {
     const y = this.world.height(x, z);
-    this.hazards.push({ kind, source: e.id, x, y, z, fromX: e.x, fromY: e.y + e.radius * 2, fromZ: e.z, radius, damage: ENEMIES[e.type].damage * this.menace, age: 0, total });
+    this.hazards.push({ kind, source: e.id, x, y, z, fromX: e.x, fromY: e.y + e.radius * 2, fromZ: e.z, radius, damage: this.balance.enemies[e.type].damage * this.menace, age: 0, total });
   }
 
   private landHazards(): void {
@@ -618,7 +615,7 @@ export class Run {
     this.events.push({ type: 'hurt', player: p.id, amount });
     if (p.hp > 0) reactLoot(this, p, 'hurt');
     const hiss = passiveLevel(p, 'hiss');
-    if (hiss) this.blast(p, 'hiss', p.x, p.z, (3.5 + hiss * 1.5) * p.stats.area, 10 * hiss, 24);
+    if (hiss) this.blast(p, 'hiss', p.x, p.z, (3.5 + hiss * 1.5) * p.stats.area, this.balance.passives.hiss.damage * hiss, 24);
     if (p.hp === 0) {
       p.downed = true;
       p.downs++;

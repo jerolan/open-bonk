@@ -76,7 +76,7 @@ export function present(active: Run, { renderer, hud }: Pick<Stage, 'renderer' |
         }
         break;
       case 'reward':
-        hud.reward(e.player, e.item, e.stacks);
+        hud.reward(e.player, e.item, e.stacks, active.balance);
         break;
       case 'levelup':
         for (const p of active.players) renderer.effects.burst(p.x, p.y + 1, p.z, 26, 0xffcf3f, 8, 0.2);

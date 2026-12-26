@@ -1,7 +1,6 @@
 import { Rng } from './rng.ts';
 import type { Run } from './run.ts';
 import { STEP, type Enemy, type Player } from './types.ts';
-import { ENEMIES } from './content.ts';
 
 /** Bunnies and the boss cover this much ground per second while charging. */
 const CHARGE_SPEED = { bunny: 18, vacuum: 21 };
@@ -33,7 +32,7 @@ export const bites = (e: Enemy) => e.act === 'walk' || e.act === 'charge' || e.a
 /** Decides what an enemy does this step and returns its speed along its facing. */
 export function behave(run: Run, e: Enemy, target: Player, distance: number): number {
   e.timer = Math.max(0, e.timer - STEP);
-  const walk = ENEMIES[e.type].speed * run.haste;
+  const walk = run.balance.enemies[e.type].speed * run.haste;
   switch (e.type) {
     case 'rat':
       face(e, target);

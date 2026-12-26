@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bites } from '../../src/sim/behaviors.ts';
-import { ENEMIES } from '../../src/sim/content.ts';
+import { OFFICIAL } from '../../src/sim/balance.ts';
 import type { Run } from '../../src/sim/run.ts';
 import type { EnemyId, RunEvent } from '../../src/sim/types.ts';
-import { OFFICIAL } from '../../src/sim/balance.ts';
 import { act, newRun, pickAny } from './helpers.ts';
 
 const BOSS_TIME = OFFICIAL.progression.bossTime;
@@ -156,7 +155,7 @@ describe('the boss', () => {
     until(run, BOSS_TIME + 0.1);
     expect(waves(run)).toEqual(['boss-soon', 'boss']);
     const boss = run.boss!;
-    expect(boss.maxHp).toBeCloseTo(ENEMIES.vacuum.hp * tougher);
+    expect(boss.maxHp).toBeCloseTo(OFFICIAL.enemies.vacuum.hp * tougher);
     expect(Math.min(...run.players.map((p) => Math.hypot(p.x - boss.x, p.z - boss.z)))).toBeLessThan(26);
     until(run, BOSS_TIME + 5);
     expect(run.enemies.filter((e) => e.type === 'vacuum')).toHaveLength(1);
@@ -239,7 +238,7 @@ describe('Endless Mode', () => {
     expect(surges).toHaveLength(3);
     expect(surges[2]).toBeGreaterThan(surges[0]);
     until(run, BOSS_TIME + 5 * 60 + 3);
-    expect(run.boss!.maxHp).toBeCloseTo(ENEMIES.vacuum.hp * 1.8);
+    expect(run.boss!.maxHp).toBeCloseTo(OFFICIAL.enemies.vacuum.hp * 1.8);
     beat(run);
     // No second victory screen: the Run simply goes on.
     pickAny(run);

@@ -1,4 +1,5 @@
 import { KEYBOARD, TOUCH, type DeviceId } from '../input/devices.ts';
+import type { Balance } from '../sim/balance.ts';
 import { LOOT, type LootItem } from '../sim/loot.ts';
 import { CHARACTERS, ENEMIES, EVOLUTIONS, UPGRADES } from '../sim/content.ts';
 import { CUSHION_RADIUS, GONG_REWARD_NAME, type Discovery } from '../sim/discoveries.ts';
@@ -169,9 +170,9 @@ export class Hud {
     for (const player of this.seats) this.toast(player, `<span><b>${title}</b>${text}</span>`, 'warning');
   }
 
-  reward(player: number, item: LootItem, stacks: number): void {
+  reward(player: number, item: LootItem, stacks: number, { loot }: Balance): void {
     const mark = { Common: '◇', Rare: '◆', Epic: '✦', Legendary: '★' }[item.rarity];
-    this.toast(player, `<span><b>${mark} ${item.rarity} · ${item.name} ×${stacks}</b>${item.effect}</span>`, 'loot');
+    this.toast(player, `<span><b>${mark} ${item.rarity} · ${item.name} ×${stacks}</b>${item.effect(loot)}</span>`, 'loot');
   }
 
   evolved(player: number, id: EvolutionId): void {

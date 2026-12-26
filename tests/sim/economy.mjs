@@ -16,7 +16,7 @@ function exportLegacy(dir) {
   execFileSync('tar', ['-xf', '-', '-C', dir], { input: archive });
   mkdirSync(join(dir, 'tests/sim'), { recursive: true });
   // Only the pilot imports the price table in this tree. It never presses Buy.
-  for (const file of ['tests/sim/pilot.ts', 'tests/sim/new-run.ts', 'src/sim/loot.ts']) copyFileSync(file, join(dir, file));
+  for (const file of ['tests/sim/pilot.ts', 'tests/sim/new-run.ts', 'src/sim/loot.ts', 'src/sim/balance.ts']) copyFileSync(file, join(dir, file));
   return pathToFileURL(join(dir, 'tests/sim/pilot.ts')).href;
 }
 

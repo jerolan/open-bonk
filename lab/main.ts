@@ -7,7 +7,7 @@ import { freshSave } from '../src/save.ts';
 import type { Run } from '../src/sim/run.ts';
 import type { CharacterId } from '../src/sim/types.ts';
 import { Stage } from '../src/stage.ts';
-import { InvalidSetup } from './catalog.ts';
+import { InvalidSetup, PARAMETERS, type Domain } from './catalog.ts';
 import { toSetup, type Draft } from './draft.ts';
 import { createRun, MAX_SEED, type Setup } from './setup.ts';
 import { pauseView, resultView, setupView } from './views.ts';
@@ -27,6 +27,7 @@ let runsStarted = 0;
 let goBack: () => void = () => {};
 
 const draft: Draft = { character: 'taiga', seed: '1', values: {} };
+const openDomains = new Set<Domain>(['progression']);
 
 function enter(next: Screen): void {
   screen = next;
@@ -43,7 +44,9 @@ function showSetup({ focus, problems = [] }: { focus?: string; problems?: readon
   run = undefined;
   hud.clear();
   renderer.setCharacters([draft.character]);
-  menu.show(setupView(draft, problems), onSetup, { focus: focus ?? 'start' });
+  // What is wrong must not hide in a closed group.
+  if (problems.length) for (const p of PARAMETERS) if (p.path in draft.values) openDomains.add(p.domain);
+  menu.show(setupView(draft, problems, openDomains), onSetup, { focus: focus ?? 'start' });
   // Whoever just caused a problem should see it.
   overlay.querySelector('.lab-body')!.scrollTop = problems.length ? 0 : scroll;
 }
@@ -53,6 +56,7 @@ function onSetup(action: string): void {
   if (name === 'start') return attempt(() => toSetup(draft));
   if (name === 'cat') draft.character = value as CharacterId;
   if (name === 'roll') draft.seed = String(Math.floor(Math.random() * MAX_SEED));
+  if (name === 'domain' && !openDomains.delete(value as Domain)) openDomains.add(value as Domain);
   if (name === 'reset') {
     if (value) delete draft.values[value];
     else draft.values = {};

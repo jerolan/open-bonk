@@ -1,49 +1,31 @@
-import type { CharacterId, EnemyId, EvolutionId, InstantId, ModifierId, PassiveId, Stats, UpgradeId, WeaponId } from './types.ts';
+import type { CharacterId, EnemyId, EvolutionId, InstantId, ModifierId, PassiveId, UpgradeId, WeaponId } from './types.ts';
 
 export interface CharacterDef {
   name: string;
   tagline: string;
   startingItem: WeaponId;
-  stats: Stats;
 }
-
-const BASE: Stats = {
-  maxHp: 100,
-  speed: 7,
-  damage: 1,
-  cooldown: 1,
-  area: 1,
-  critChance: 0.05,
-  pickupRadius: 2.6,
-  dodgeCooldown: 1.8,
-  luck: 1,
-  regen: 0,
-};
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   cabesita: {
     name: 'Cabesita',
     tagline: 'Scruffy stray with outrageous luck. Finds the best loot.',
     startingItem: 'amulet',
-    stats: { ...BASE, luck: 2.5 },
   },
   kobe: {
     name: 'Kobe',
     tagline: 'Slender and very fast. Many tiny hits, little health.',
     startingItem: 'jabs',
-    stats: { ...BASE, maxHp: 80, speed: 8.6, dodgeCooldown: 1.45 },
   },
   taiga: {
     name: 'Taiga',
     tagline: 'Good at everything. Judges everyone equally.',
     startingItem: 'claws',
-    stats: BASE,
   },
   wallenna: {
     name: 'Wallenna',
     tagline: 'Heavy, slow and furious. Flattens whole crowds.',
     startingItem: 'slam',
-    stats: { ...BASE, maxHp: 140, speed: 6.1, damage: 1.1 },
   },
 };
 
@@ -53,10 +35,9 @@ export interface UpgradeDef {
   levels: string[];
 }
 
-export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
+export const WEAPONS: Record<WeaponId, UpgradeDef> = {
   claws: {
     name: 'Claws',
-    cooldown: 0.85,
     levels: [
       'Swipes at whatever is closest.',
       'Also swipes behind you.',
@@ -67,7 +48,6 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
   },
   jabs: {
     name: 'Quick Jabs',
-    cooldown: 1.2,
     levels: [
       'A burst of five quick jabs at the closest enemy.',
       'Jabs go through up to three enemies.',
@@ -78,7 +58,6 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
   },
   amulet: {
     name: 'Lucky Amulet',
-    cooldown: 1.05,
     levels: [
       'Flips a coin that bounces between enemies.',
       'Coins bounce twice more.',
@@ -89,7 +68,6 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
   },
   slam: {
     name: 'Belly Flop',
-    cooldown: 1.9,
     levels: [
       'A heavy flop that flattens everything in front of you.',
       'Flops shake a much larger area.',
@@ -100,7 +78,6 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
   },
   yarn: {
     name: 'Yarn Balls',
-    cooldown: 3.6,
     levels: [
       'Two balls of yarn roll circles around you.',
       'Much bigger balls that roll for longer.',
@@ -111,7 +88,6 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
   },
   hairball: {
     name: 'Hairball',
-    cooldown: 2.3,
     levels: [
       'Coughs up a hairball. Its puddle hurts and slows enemies.',
       'Much wider puddles.',
@@ -123,26 +99,23 @@ export const WEAPONS: Record<WeaponId, UpgradeDef & { cooldown: number }> = {
 };
 
 /** A maxed Weapon turns into its Evolution once the player also owns the Passive. */
-export const EVOLUTIONS: Record<EvolutionId, UpgradeDef & { weapon: WeaponId; passive: PassiveId; cooldown: number }> = {
+export const EVOLUTIONS: Record<EvolutionId, UpgradeDef & { weapon: WeaponId; passive: PassiveId }> = {
   tornado: {
     name: 'Cat Tornado',
     weapon: 'claws',
     passive: 'zoomies',
-    cooldown: 1.5,
     levels: ['Claws become tornadoes that hunt enemies and suck them in.'],
   },
   fortune: {
     name: 'Fortune Cat',
     weapon: 'amulet',
     passive: 'bell',
-    cooldown: 1.15,
     levels: ['Every coin that hits throws off another coin.'],
   },
   meteors: {
     name: 'Meteor Flop',
     weapon: 'slam',
     passive: 'springs',
-    cooldown: 1.9,
     levels: ['Every flop rains burning rocks on everything around you.'],
   },
 };
@@ -223,21 +196,15 @@ export const MODIFIERS: Record<ModifierId, ModifierDef> = {
 
 export interface EnemyDef {
   name: string;
-  hp: number;
-  speed: number;
-  damage: number;
   radius: number;
-  xp: number;
-  /** How much of every push it feels; 0 cannot be moved or slowed. */
-  push: number;
   /** Main body color, reused by the pieces it bursts into. */
   color: number;
 }
 
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
-  rat: { name: 'Gym Rat', hp: 20, speed: 3.7, damage: 5, radius: 0.6, xp: 1, push: 1, color: 0xa898a4 },
-  bunny: { name: 'Turbo Bunny', hp: 24, speed: 4, damage: 8, radius: 0.55, xp: 2, push: 1, color: 0xfff0e0 },
-  toadstool: { name: 'Rude Toadstool', hp: 40, speed: 2.6, damage: 8, radius: 0.7, xp: 4, push: 0.6, color: 0xb45ae0 },
-  bear: { name: 'Hug Bear', hp: 240, speed: 3, damage: 15, radius: 1.25, xp: 14, push: 0.15, color: 0x9a5f38 },
-  vacuum: { name: 'Suck-o-Tron 9000', hp: 26000, speed: 3.6, damage: 13, radius: 1.9, xp: 150, push: 0, color: 0xe8433a },
+  rat: { name: 'Gym Rat', radius: 0.6, color: 0xa898a4 },
+  bunny: { name: 'Turbo Bunny', radius: 0.55, color: 0xfff0e0 },
+  toadstool: { name: 'Rude Toadstool', radius: 0.7, color: 0xb45ae0 },
+  bear: { name: 'Hug Bear', radius: 1.25, color: 0x9a5f38 },
+  vacuum: { name: 'Suck-o-Tron 9000', radius: 1.9, color: 0xe8433a },
 };

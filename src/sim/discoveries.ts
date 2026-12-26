@@ -2,8 +2,7 @@ import type { Run } from './run.ts';
 import { Rng } from './rng.ts';
 import { STEP, type Enemy, type Player } from './types.ts';
 import {
-  eligibleLoot, rollLoot, GONG_ODDS, LEGENDARY_ODDS, RANDOM_ODDS,
-  chestPrice, LEGENDARY_CHEST_CHANCE,
+  chestPrice, eligibleLoot, LEGENDARY_ODDS, rollLoot,
 } from './loot.ts';
 import { deriveStats } from './upgrades.ts';
 import type { Spot } from './world.ts';
@@ -116,7 +115,7 @@ export class Discoveries {
       z,
       angle: this.rng.range(0, Math.PI * 2),
       chest: kind === 'chest' ? {
-        name: !teaching && this.chestTypes.chance(LEGENDARY_CHEST_CHANCE) ? 'Legendary Chest' : 'Random Chest',
+        name: !teaching && this.chestTypes.chance(this.run.balance.rarity.legendaryChest) ? 'Legendary Chest' : 'Random Chest',
         fromGong: false,
       } : undefined,
       progress: 0,
@@ -156,8 +155,9 @@ export class Discoveries {
     if (!d?.chest) return;
     const { name, fromGong } = d.chest;
     const legendary = name === 'Legendary Chest';
-    const price = chestPrice(this.run.purchases, legendary);
-    const odds = legendary ? LEGENDARY_ODDS : fromGong ? GONG_ODDS : RANDOM_ODDS;
+    const { economy, rarity } = this.run.balance;
+    const price = chestPrice(this.run.purchases, legendary, economy);
+    const odds = legendary ? LEGENDARY_ODDS : fromGong ? rarity.gong : rarity.random;
     const pools = this.run.players.map((cat) => eligibleLoot(cat, odds));
     const reason = this.run.currency < price ? `Need ${price - this.run.currency} more` :
       pools.some((pool) => !pool.length) ? (legendary ? 'No eligible Legendary loot' : 'No eligible loot') : undefined;
@@ -168,7 +168,7 @@ export class Discoveries {
     const offer = this.offer(p);
     if (!offer || offer.reason) return;
     const { chest, price, pools, odds } = offer;
-    const rewards = pools.map((pool, i) => rollLoot(pool, odds, this.run.players[i].stats.luck, this.rewardRngs[i]));
+    const rewards = pools.map((pool, i) => rollLoot(pool, odds, this.run.players[i].stats.luck, this.rewardRngs[i], this.run.balance.rarity));
     this.run.currency -= price;
     this.run.purchases++;
     chest.done = true;
@@ -176,7 +176,7 @@ export class Discoveries {
     for (const cat of this.run.players) {
       const item = rewards[cat.id];
       const stacks = cat.loot[item.id] = (cat.loot[item.id] ?? 0) + 1;
-      cat.stats = deriveStats(cat);
+      cat.stats = deriveStats(cat, this.run.balance);
       this.run.events.push({ type: 'reward', player: cat.id, item, stacks });
     }
   }

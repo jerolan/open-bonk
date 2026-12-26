@@ -60,3 +60,25 @@ test('an invalid boss time starts nothing, and a valid one brings the boss early
   await page.getByRole('button', { name: 'Start Run' }).click();
   expect((await until(page, (s) => s.runsStarted === 3)).run!.balance.progression.bossTime).toBe(1200);
 });
+
+test('numbers of every domain can be found, changed together and refused together', async ({ page }) => {
+  await page.goto('./');
+  const domain = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}`) });
+  await domain('Weapons').click();
+  await domain('Enemies').click();
+  await expect(domain('Weapons')).toHaveAttribute('aria-expanded', 'true');
+  await parameter(page, 'Claws: damage').fill('48');
+  await parameter(page, 'Gym Rat: health').fill('3');
+  await parameter(page, 'Calm part').fill('90');
+  await page.getByRole('button', { name: 'Start Run' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Calm part cannot last longer than Pressure cycle.');
+  expect(await snapshot(page)).toMatchObject({ screen: 'setup', runsStarted: 0 });
+
+  await page.getByRole('button', { name: 'Reset Calm part' }).click();
+  await expect(parameter(page, 'Claws: damage')).toHaveValue('48');
+  await expect(domain('Weapons')).toContainText('1 changed');
+  await page.getByRole('button', { name: 'Start Run' }).click();
+  const { setup, run } = await until(page, (s) => s.runsStarted === 1);
+  expect(setup!.overrides).toEqual({ 'weapons.claws.damage': 48, 'enemies.rat.hp': 3 });
+  expect(run!.balance).toMatchObject({ weapons: { claws: { damage: 48 } }, enemies: { rat: { hp: 3 } }, progression: { calmSeconds: 36 } });
+});

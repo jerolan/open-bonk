@@ -50,12 +50,13 @@ export class Discoveries {
   private readonly chestTypes: Rng;
   private readonly rewardRngs: Rng[];
   private nextId = 1;
-  private nextArrival = ARRIVAL_SECONDS;
+  private nextArrival: number;
 
   constructor(
     private readonly run: Run,
     seed: number,
   ) {
+    this.nextArrival = run.time + ARRIVAL_SECONDS;
     this.rng = Rng.stream(seed, 'discoveries');
     this.chestTypes = Rng.stream(seed, 'chest-types');
     this.rewardRngs = run.players.map((_, i) => Rng.stream(seed, `rewards${i}`));

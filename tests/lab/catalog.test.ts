@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OFFICIAL } from '../../src/sim/balance.ts';
 import { configure, InvalidSetup, PARAMETERS, read, type Overrides } from '../../lab/catalog.ts';
 import { Run } from '../../src/sim/run.ts';
-import { drive } from '../sim/pilot.ts';
+import { drive } from '../../lab/pilot.ts';
 
 const taiga = (overrides: Overrides = {}) => new Run({ seed: 4, players: [{ character: 'taiga' }], balance: configure(overrides) });
 

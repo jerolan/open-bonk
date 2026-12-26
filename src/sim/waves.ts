@@ -42,7 +42,7 @@ export class Waves {
   private readonly rng: Rng;
   /** Starts with a couple of rats so the first fight arrives within seconds. */
   private budget = 2;
-  private nextSurge = 0;
+  private nextSurge: number;
   private nextBoss: number;
   private warned = false;
   /** Minute at which Endless Mode began, and when its next surge is due. */
@@ -55,6 +55,7 @@ export class Waves {
   ) {
     this.rng = Rng.stream(seed, 'spawn');
     this.nextBoss = run.balance.progression.bossTime;
+    this.nextSurge = SURGES.filter((s) => s.minute * 60 < run.time).length;
   }
 
   update(): void {

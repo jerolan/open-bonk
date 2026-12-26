@@ -9,6 +9,7 @@ import type { CharacterId } from '../src/sim/types.ts';
 import { Stage } from '../src/stage.ts';
 import { InvalidSetup, PARAMETERS, type Domain } from './catalog.ts';
 import { toSetup, type Draft } from './draft.ts';
+import type { ScenarioId } from './scenarios.ts';
 import { createRun, MAX_SEED, type Setup } from './setup.ts';
 import { pauseView, resultView, setupView } from './views.ts';
 
@@ -23,10 +24,12 @@ let screen: Screen = 'setup';
 let run: Run | undefined;
 /** How the current Run began, so starting over repeats exactly that. */
 let setup: Setup | undefined;
+/** The clock when the current Run began. What came before was set up, not played. */
+let startedAt = 0;
 let runsStarted = 0;
 let goBack: () => void = () => {};
 
-const draft: Draft = { character: 'taiga', seed: '1', values: {} };
+const draft: Draft = { character: 'taiga', seed: '1', scenario: 'baseline', values: {} };
 const openDomains = new Set<Domain>(['progression']);
 
 function enter(next: Screen): void {
@@ -55,6 +58,7 @@ function onSetup(action: string): void {
   const [name, value] = action.split(':');
   if (name === 'start') return attempt(() => toSetup(draft));
   if (name === 'cat') draft.character = value as CharacterId;
+  if (name === 'scenario') draft.scenario = value as ScenarioId;
   if (name === 'roll') draft.seed = String(Math.floor(Math.random() * MAX_SEED));
   if (name === 'domain' && !openDomains.delete(value as Domain)) openDomains.add(value as Domain);
   if (name === 'reset') {
@@ -103,6 +107,7 @@ for (const type of ['keydown', 'keyup'] as const) {
 function begin(next: Run, from: Setup): void {
   run = next;
   setup = from;
+  startedAt = next.time;
   runsStarted++;
   stage.slots = new PlayerSlots(1);
   stage.claimAlone();
@@ -127,7 +132,7 @@ function pause(): void {
   if (!run || (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused')) return;
   enter('paused');
   goBack = resume;
-  menu.show(pauseView(run), (action) => {
+  menu.show(pauseView(run, setup!, startedAt), (action) => {
     stage.claimAlone();
     if (action === 'resume') resume();
     if (action === 'restart') restart();
@@ -151,7 +156,7 @@ function showResult(finished: Run): void {
   enter('result');
   goBack = () => {};
   menu.show(
-    resultView(finished),
+    resultView(finished, setup!, startedAt),
     (action) => {
       if (action === 'restart') restart();
       if (action === 'setup') showSetup();
@@ -204,6 +209,7 @@ const lab = {
     screen,
     runsStarted,
     setup: structuredClone(setup),
+    startedAt,
     run: run && {
       seed: run.seed,
       phase: run.phase,
@@ -213,6 +219,7 @@ const lab = {
       currency: run.currency,
       purchases: run.purchases,
       enemies: run.enemies.length,
+      offer: run.discoveries.offer(run.players[0])?.price,
       boss: run.boss && { hp: run.boss.hp, maxHp: run.boss.maxHp },
       balance: structuredClone(run.balance),
       players: run.players.map(({ character, x, z, hp, stats, weapons, passives, loot }) =>

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { chestPrice, TIERS } from '../../src/sim/loot.ts';
-import { play } from './pilot.ts';
+import { play } from '../../lab/pilot.ts';
 
 const parties = ['taiga', 'cabesita', 'kobe', 'wallenna', 'cabesita+kobe', 'taiga+wallenna'];
 const policies = ['none', 'idle', 'greedy', 'strategic', 'legacy', 'endless'];
@@ -14,10 +14,10 @@ const policies = ['none', 'idle', 'greedy', 'strategic', 'legacy', 'endless'];
 function exportLegacy(dir) {
   const archive = execFileSync('git', ['archive', 'a74e557', 'src/sim']);
   execFileSync('tar', ['-xf', '-', '-C', dir], { input: archive });
-  mkdirSync(join(dir, 'tests/sim'), { recursive: true });
+  mkdirSync(join(dir, 'lab'), { recursive: true });
   // Only the pilot imports the price table in this tree. It never presses Buy.
-  for (const file of ['tests/sim/pilot.ts', 'tests/sim/new-run.ts', 'src/sim/loot.ts', 'src/sim/balance.ts']) copyFileSync(file, join(dir, file));
-  return pathToFileURL(join(dir, 'tests/sim/pilot.ts')).href;
+  for (const file of ['lab/pilot.ts', 'src/sim/loot.ts', 'src/sim/balance.ts']) copyFileSync(file, join(dir, file));
+  return pathToFileURL(join(dir, 'lab/pilot.ts')).href;
 }
 
 async function measure() {

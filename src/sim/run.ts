@@ -36,6 +36,8 @@ export interface RunOptions {
   modifiers?: readonly ModifierId[];
   /** Replaces the official rules for this Run only. The released game never does. */
   balance?: Balance;
+  /** Seconds already on the clock. Crowds due before then never come. Only experiments start late. */
+  startsAt?: number;
 }
 
 const GRAVITY = 26;
@@ -100,6 +102,7 @@ export class Run {
     this.seed = options.seed;
     this.modifiers = [...new Set(options.modifiers)];
     this.balance = options.balance ?? OFFICIAL;
+    this.time = options.startsAt ?? 0;
     for (const id of this.modifiers) {
       this.challenge.quantity *= MODIFIERS[id].quantity;
       this.challenge.speed *= MODIFIERS[id].speed;

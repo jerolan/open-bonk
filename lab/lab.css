@@ -24,3 +24,4 @@
 .param.changed { box-shadow: inset 5px 0 0 var(--leaf); }
 .param .value { display: flex; gap: 8px; align-items: center; }
 .lab .problems { border-left: 6px solid var(--hot); padding-left: 12px; white-space: pre-line; margin: 0; }
+.lab .about { margin: 8px 0 0; }

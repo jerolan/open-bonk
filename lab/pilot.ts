@@ -1,7 +1,6 @@
-import { newRun } from './new-run.ts';
-import type { Run } from '../../src/sim/run.ts';
-import { IDLE, type CharacterId, type Player, type PlayerInput } from '../../src/sim/types.ts';
-import { chestPrice } from '../../src/sim/loot.ts';
+import { Run } from '../src/sim/run.ts';
+import { IDLE, type CharacterId, type Player, type PlayerInput } from '../src/sim/types.ts';
+import { chestPrice } from '../src/sim/loot.ts';
 
 export type Policy = 'none' | 'idle' | 'strategic' | 'greedy';
 const priority = [
@@ -9,6 +8,15 @@ const priority = [
   'springs', 'zoomies', 'yarn', 'jabs', 'hairball', 'whiskers', 'copycat', 'hiss', 'snack', 'boo', 'shiny',
 ];
 export type Action = PlayerInput[] | number[];
+
+/** Which of the offered Upgrades the pilot takes. */
+export function prefer(options: readonly { id: string }[]): number {
+  const ranks = options.map(o => {
+    const rank = priority.indexOf(o.id);
+    return rank < 0 ? priority.length : rank;
+  });
+  return ranks.indexOf(Math.min(...ranks));
+}
 
 /** The rules of that Run. The original game, which `economy.mjs` also drives, has no balance of its own. */
 const priceIn = (run: Run, bought: number, legendary: boolean) => chestPrice(bought, legendary, run.balance?.economy);
@@ -54,7 +62,7 @@ function steerCat(run: Run, p: Player, tick: number, policy: Policy, seenChests:
 }
 
 export function play(seed: number, cats: CharacterId[], policy: Policy, limit = Infinity) {
-  return drive(newRun(seed, ...cats), policy, limit);
+  return drive(new Run({ seed, players: cats.map((character) => ({ character })) }), policy, limit);
 }
 
 export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: Action) => void) {
@@ -74,13 +82,7 @@ export function drive(run: Run, policy: Policy, limit = Infinity, record?: (a: A
   for (let tick = 0; tick < limit * 60; tick++) {
     if (run.phase === 'victory' && Number.isFinite(limit) && run.canContinue) run.continueEndless();
     while (run.phase === 'levelup') {
-      const choices = run.offers.map(({ options }) => {
-        const ranks = options.map(o => {
-          const rank = priority.indexOf(o.id);
-          return rank < 0 ? priority.length : rank;
-        });
-        return ranks.indexOf(Math.min(...ranks));
-      });
+      const choices = run.offers.map(({ options }) => prefer(options));
       record?.(choices);
       choices.forEach((choice, i) => run.choose(i, choice));
     }

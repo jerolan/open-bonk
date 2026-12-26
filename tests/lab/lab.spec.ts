@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { watchErrors } from '../e2e/helpers.ts';
 import { parameter, playUntil, snapshot, until } from './lab.ts';
 
@@ -23,7 +23,7 @@ test('a seeded Run with official rules starts from the lab and leaves the save o
   await page.keyboard.down('KeyD');
   const { run, setup } = await until(page, (s) => (s.run?.time ?? 0) > 1.5 && Math.abs(s.run!.players[0].x) + Math.abs(s.run!.players[0].z) > 2);
   await page.keyboard.up('KeyD');
-  expect(setup).toEqual({ character: 'kobe', seed: 42, overrides: {} });
+  expect(setup).toEqual({ character: 'kobe', seed: 42, scenario: 'baseline', overrides: {} });
   expect(run).toMatchObject({ seed: 42, phase: 'active', balance: { progression: { bossTime: 1200 } }, players: [{ character: 'kobe' }] });
 
   await page.keyboard.press('Escape');
@@ -81,4 +81,48 @@ test('numbers of every domain can be found, changed together and refused togethe
   const { setup, run } = await until(page, (s) => s.runsStarted === 1);
   expect(setup!.overrides).toEqual({ 'weapons.claws.damage': 48, 'enemies.rat.hp': 3 });
   expect(run!.balance).toMatchObject({ weapons: { claws: { damage: 48 } }, enemies: { rat: { hp: 3 } }, progression: { calmSeconds: 36 } });
+});
+
+test.describe('a scenario starts at once and is really played', () => {
+  const start = async (page: Page, name: string) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Cabesita' }).click();
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.getByLabel('Seed', { exact: true }).fill('5');
+    await page.getByRole('button', { name: 'Start Run' }).click();
+    return until(page, (s) => (s.run?.time ?? 0) > s.startedAt);
+  };
+
+  test('boss', async ({ page }) => {
+    const { run, startedAt, setup } = await start(page, 'Boss');
+    expect(setup).toEqual({ character: 'cabesita', seed: 5, scenario: 'boss', overrides: {} });
+    expect(startedAt).toBe(1197);
+    expect(run).toMatchObject({ level: 48, purchases: 10 });
+    const hurt = await playUntil(page, (s) => !!s.run?.boss && s.run.boss.hp < s.run.boss.maxHp);
+    expect(hurt.run!.boss!.maxHp).toBe(26_000);
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel('Paused')).toContainText('seed 5, Boss scenario set up at 19:57.');
+  });
+
+  test('crowd', async ({ page }) => {
+    await start(page, 'Crowd');
+    const { run } = await playUntil(page, (s) => (s.run?.kills ?? 0) >= 20);
+    expect(run!.enemies).toBeGreaterThan(60);
+  });
+
+  test('chest', async ({ page }) => {
+    await start(page, 'Chest');
+    await page.keyboard.down('KeyW');
+    const near = await until(page, (s) => s.run?.offer !== undefined);
+    await page.keyboard.up('KeyW');
+    // Standing there buys nothing.
+    await page.waitForTimeout(500);
+    expect((await snapshot(page)).run).toMatchObject({ purchases: 2 });
+    expect(near.run!.currency).toBeGreaterThanOrEqual(near.run!.offer!);
+    await page.keyboard.press('KeyF', { delay: 60 });
+    const paid = await until(page, (s) => s.run!.purchases === 3);
+    const loot = (s: typeof paid) => Object.values(s.run!.players[0].loot).reduce((sum, n) => sum + n, 0);
+    expect(loot(paid)).toBe(3);
+    expect(paid.run!.currency).toBeLessThan(near.run!.offer!);
+  });
 });

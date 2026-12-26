@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { newRun } from './helpers.ts';
-import { drive, play, type Action } from './pilot.ts';
+import { drive, play, type Action } from '../../lab/pilot.ts';
 
 test('a roaming cat can afford the first Chest around minute one or two', () => {
   const times = [1, 2, 3].map((seed) => play(seed, ['taiga'], 'strategic', 120).first ?? Infinity);

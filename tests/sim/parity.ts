@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Run } from '../../src/sim/run.ts';
 import type { CharacterId, ModifierId, WeaponId } from '../../src/sim/types.ts';
-import { drive, type Policy } from './pilot.ts';
+import { drive, type Policy } from '../../lab/pilot.ts';
 
 /**
  * Seeded Runs whose every observable detail is pinned in `parity.json`. The file was first

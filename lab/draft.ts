@@ -1,12 +1,14 @@
 import type { CharacterId } from '../src/sim/types.ts';
 import { OFFICIAL } from '../src/sim/balance.ts';
 import { read, type Overrides } from './catalog.ts';
+import type { ScenarioId } from './scenarios.ts';
 import type { Setup } from './setup.ts';
 
 /** What has been typed so far. It means nothing until all of it is checked. */
 export interface Draft {
   character: CharacterId;
   seed: string;
+  scenario: ScenarioId;
   /** Text by parameter path. Untouched parameters stay out. */
   values: Record<string, string>;
 }
@@ -14,12 +16,12 @@ export interface Draft {
 /** Text that is not a plain decimal number becomes NaN, so checking can refuse it by name. */
 const number = (typed: string) => (/^\s*[+-]?(\d+\.?\d*|\.\d+)\s*$/.test(typed) ? Number(typed) : NaN);
 
-export function toSetup({ character, seed, values }: Draft): Setup {
+export function toSetup({ character, seed, scenario, values }: Draft): Setup {
   const overrides: Record<string, number> = {};
   for (const [path, typed] of Object.entries(values)) {
     const value = number(typed);
     // Typing the official number again is not a change.
     if (value !== read(OFFICIAL, path)) overrides[path] = value;
   }
-  return { character, seed: number(seed), overrides: overrides satisfies Overrides };
+  return { character, seed: number(seed), scenario, overrides: overrides satisfies Overrides };
 }

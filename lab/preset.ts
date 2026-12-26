@@ -17,14 +17,21 @@ export const RULES = (() => {
   return (h >>> 0).toString(16).padStart(8, '0');
 })();
 
-/** Rules applied while a Run was being played. */
+/** What was applied while a Run was being played. */
 export interface Change {
   at: number;
-  overrides: Overrides;
+  /** Only the parameters that became another number. One that was reset has its official number. */
+  values: Overrides;
+}
+
+export function change(at: number, from: Overrides, to: Overrides): Change {
+  const wanted = (overrides: Overrides, path: string) => overrides[path] ?? read(OFFICIAL, path);
+  const paths = Object.keys({ ...from, ...to }).filter((path) => wanted(from, path) !== wanted(to, path));
+  return { at, values: Object.fromEntries(paths.map((path) => [path, wanted(to, path)])) };
 }
 
 /** What the lab saw when somebody exported. It describes; importing never uses it. */
-export function observe(run: Run, startedAt: number, speed: { asked: number; reached?: number }, begunWith: Overrides, changes: readonly Change[]) {
+export function observe(run: Run, startedAt: number, speed: { asked: number; reached?: number }, changes: readonly Change[], waiting: readonly string[]) {
   const [p] = run.players;
   const round = (n: number) => Math.round(n * 100) / 100;
   return {
@@ -45,11 +52,28 @@ export function observe(run: Run, startedAt: number, speed: { asked: number; rea
     loot: { ...p.loot },
     speed: { asked: speed.asked, ...(speed.reached !== undefined && { reached: round(speed.reached) }) },
     // Without this, a Run that was tuned halfway would look as if it had begun that way.
-    ...(changes.length && { begunWith, changes: changes.map(({ at, overrides }) => ({ at: round(at), overrides })) }),
+    ...(changes.length && { changes: changes.map(({ at, values }) => ({ at: round(at), values })) }),
+    ...(waiting.length && { waitingForRestart: [...waiting] }),
   };
 }
 
-export function toPreset({ character, seed, scenario, overrides }: Setup, build: string, observed?: ReturnType<typeof observe>): string {
+/** `setup` is how the Run began. What was changed since belongs to the observations. */
+export function toPreset(setup: Setup, build: string, observed?: Observed): string {
+  const changes = observed?.changes ?? [];
+  const keeping = (n: number) => write(setup, build, n === changes.length ? observed : { ...observed!, changes: changes.slice(changes.length - n), earlierChangesLeftOut: changes.length - n });
+  const all = keeping(changes.length);
+  if (all.length <= MAX_LENGTH) return all;
+  // As many of the latest changes as fit, since those explain the most.
+  let [fits, tooMany] = [0, changes.length];
+  while (tooMany - fits > 1) {
+    const n = Math.floor((fits + tooMany) / 2);
+    if (keeping(n).length <= MAX_LENGTH) fits = n;
+    else tooMany = n;
+  }
+  return keeping(fits);
+}
+
+function write({ character, seed, scenario, overrides }: Setup, build: string, observed?: Observed): string {
   return JSON.stringify(
     { format: FORMAT, version: VERSION, about: ABOUT, build, rules: RULES, scenario: { id: scenario, version: scenarioOf(scenario).version }, character, seed, overrides, ...(observed && { observed }) },
     null,
@@ -57,7 +81,13 @@ export function toPreset({ character, seed, scenario, overrides }: Setup, build:
   );
 }
 
+type Observed = ReturnType<typeof observe> & { changes?: Change[]; earlierChangesLeftOut?: number };
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+/** Names a refused version without repeating a whole structure. */
+const shown = (version: unknown) => (typeof version === 'number' || typeof version === 'string' ? `version ${JSON.stringify(version)}` : 'a malformed version');
+/** They end up in reports, so nothing else may hide in them. */
+const isName = (value: unknown) => typeof value === 'string' && /^[\w.+-]{1,80}$/.test(value);
 const KNOWN = ['format', 'version', 'about', 'build', 'rules', 'scenario', 'character', 'seed', 'overrides', 'observed'];
 
 /**
@@ -76,17 +106,18 @@ export function fromPreset(text: string, build: string): { setup: Setup; notes: 
     refuse('This is not a complete preset. Copy all of it, from { to }.');
   }
   if (!isRecord(data) || data.format !== FORMAT) return refuse('This is not a preset of the Debug Lab.');
-  if (data.version !== VERSION) return refuse(`This preset has version ${JSON.stringify(data.version)}, and this lab reads version ${VERSION}.`);
+  if (data.version !== VERSION) return refuse(`This preset has ${shown(data.version)}, and this lab reads version ${VERSION}.`);
 
   const problems = Object.keys(data).filter((key) => !KNOWN.includes(key)).map((key) => `Unknown field "${key}".`);
   const { scenario, character, seed, overrides } = data;
-  if (typeof data.build !== 'string' || typeof data.rules !== 'string') problems.push('The preset does not say which build and rules it came from.');
+  if (!isName(data.build) || !isName(data.rules)) problems.push('The preset does not say which build and rules it came from.');
+  if (typeof character !== 'string') problems.push('The Character is malformed.');
   if (!isRecord(overrides)) problems.push('The parameters must be a list of names and numbers.');
   if (data.observed !== undefined && !isRecord(data.observed)) problems.push('The observations are malformed.');
   if (!isRecord(scenario) || typeof scenario.id !== 'string') problems.push('The scenario is malformed.');
   else if (Object.hasOwn(SCENARIOS, scenario.id)) {
     const { name, version } = scenarioOf(scenario.id as ScenarioId);
-    if (scenario.version !== version) problems.push(`This preset needs version ${JSON.stringify(scenario.version)} of the ${name} scenario, and this lab has version ${version}.`);
+    if (scenario.version !== version) problems.push(`This preset needs ${shown(scenario.version)} of the ${name} scenario, and this lab has version ${version}.`);
   }
   if (problems.length) refuse(...problems);
 
@@ -95,5 +126,6 @@ export function fromPreset(text: string, build: string): { setup: Setup; notes: 
   const notes: string[] = [];
   if (data.rules !== RULES) notes.push('Official numbers have changed since this preset was made, so whatever it does not override may differ.');
   if (data.build !== build) notes.push(`It was made by build ${data.build}, and this is ${build}. The same setup may play differently.`);
+  if (isRecord(data.observed) && Array.isArray(data.observed.changes)) notes.push('Parameters were changed while that Run was played. This begins as it began, without those changes.');
   return { setup, notes };
 }

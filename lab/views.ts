@@ -130,9 +130,9 @@ const page = (title: string, about: string, body: string, buttons: string) => `<
     <div class="lab-foot">${buttons}<button class="btn" data-action="back">Back</button></div>
   </section>`;
 
-export const exportView = (preset: string, notice = '') => page(
+export const exportView = (preset: string, changed: boolean, notice = '') => page(
   'Share preset',
-  'Begins the same Run again: rules, seed, Character and scenario. It does not replay what you did in it.',
+  'Begins the same Run again: rules, seed, Character and scenario. It does not replay what you did in it.' + (changed ? ' Parameters changed since are only listed. To share a preset that begins with them, start over first.' : ''),
   `${status(notice)}<textarea aria-label="Preset" data-field="export" readonly rows="8">${text(preset)}</textarea>`,
   '<button class="btn primary" data-action="copy">Copy</button>',
 );

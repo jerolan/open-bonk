@@ -7,10 +7,10 @@ import { freshSave } from '../src/save.ts';
 import type { Run } from '../src/sim/run.ts';
 import type { CharacterId } from '../src/sim/types.ts';
 import { Stage } from '../src/stage.ts';
-import { InvalidSetup, PARAMETERS, type Domain, type Overrides } from './catalog.ts';
+import { InvalidSetup, PARAMETERS, type Domain } from './catalog.ts';
 import { toSetup, valuesOf, type Draft } from './draft.ts';
 import type { ScenarioId } from './scenarios.ts';
-import { fromPreset, observe, toPreset, type Change } from './preset.ts';
+import { change, fromPreset, observe, toPreset, type Change } from './preset.ts';
 import { createRun, MAX_SEED, type Setup } from './setup.ts';
 import { SpeedMeter, type Speed } from './speed.ts';
 import { retune } from './tune.ts';
@@ -27,13 +27,14 @@ const { overlay, menu, keyboard, renderer, hud, touch } = stage;
 
 let screen: Screen = 'setup';
 let run: Run | undefined;
-/** How the current Run began, so starting over repeats exactly that. */
+/** How the next Run begins when somebody starts over. Tuning changes it. */
 let setup: Setup | undefined;
 /** The clock when the current Run began. What came before was set up, not played. */
 let startedAt = 0;
-/** What the current Run began with, and what was applied to it since. */
-let begunWith: Overrides = {};
+/** How the current Run began, what was applied to it since, and what of that it cannot use. */
+let began: Setup | undefined;
 let changes: Change[] = [];
+let waiting: string[] = [];
 let runsStarted = 0;
 let goBack: () => void = () => {};
 
@@ -62,6 +63,7 @@ function showSetup({ focus, problems = [], notice }: { focus?: string; problems?
   enter('setup');
   goBack = () => {};
   run = undefined;
+  speed = 1;
   hud.clear();
   renderer.setCharacters([draft.character]);
   showForm((list) => setupView(list, problems, notice), onSetup, focus ?? 'start', problems);
@@ -193,8 +195,8 @@ function load(): void {
 }
 
 function showExport(leave: () => void): void {
-  const preset = toPreset(setup!, __BUILD__, observe(run!, startedAt, { asked: speed, reached }, begunWith, changes));
-  const show = (notice = '') => menu.show(exportView(preset, notice), (action) => {
+  const preset = toPreset(began!, __BUILD__, observe(run!, startedAt, { asked: speed, reached }, changes, waiting));
+  const show = (notice = '') => menu.show(exportView(preset, changes.length > 0, notice), (action) => {
     if (action === 'back') leave();
     if (action === 'copy') void copy(preset).then((copied) => {
       if (screen !== 'export') return;
@@ -223,8 +225,10 @@ function begin(next: Run, from: Setup): void {
   run = next;
   setup = from;
   startedAt = next.time;
-  begunWith = from.overrides;
+  began = from;
   changes = [];
+  waiting = [];
+  reached = undefined;
   runsStarted++;
   stage.slots = new PlayerSlots(1);
   stage.claimAlone();
@@ -252,7 +256,10 @@ function pause({ focus, notice }: { focus?: string; notice?: string } = {}): voi
   menu.show(pauseView(run, setup!, startedAt, speed, notice), (action) => {
     stage.claimAlone();
     if (action.startsWith('speed:')) {
-      speed = Number(action.slice(6)) as Speed;
+      const asked = Number(action.slice(6)) as Speed;
+      // What was measured belongs to the speed it was measured at.
+      if (asked !== speed) reached = undefined;
+      speed = asked;
       pause({ focus: action, notice });
     }
     if (action === 'tune') {
@@ -293,11 +300,12 @@ function apply(): void {
   attempt(
     () => {
       const tuned = retune(run!, setup!, toSetup(draft).overrides);
-      setup = tuned.setup;
-      changes.push({ at: run!.time, overrides: setup.overrides });
+      const applied = change(run!.time, setup!.overrides, tuned.setup.overrides);
+      if (Object.keys(applied.values).length) changes.push(applied);
+      ({ setup, waiting } = tuned);
       draft.values = valuesOf(setup.overrides);
-      if (!tuned.waiting.length) return resume();
-      pause({ focus: 'restart', notice: `Applied. Start over to use: ${tuned.waiting.join(', ')}.` });
+      if (!waiting.length) return resume();
+      pause({ focus: 'restart', notice: `Applied. Start over to use: ${waiting.join(', ')}.` });
     },
     (problems) => showTune({ problems }),
   );

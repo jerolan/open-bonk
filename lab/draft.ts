@@ -13,8 +13,11 @@ export interface Draft {
   values: Record<string, string>;
 }
 
-/** No exponent, since typed ones are refused. */
-const plain = (value: number) => (/e/.test(String(value)) ? value.toFixed(20).replace(/0+$/, '') : String(value));
+/** All digits, since typed exponents are refused. In the ranges of the catalog only tiny numbers have one. */
+function plain(value: number): string {
+  const [digits, exponent] = String(value).split('e-');
+  return exponent ? `0.${'0'.repeat(Number(exponent) - 1)}${digits.replace('.', '')}` : digits;
+}
 
 /** Overrides as somebody would have typed them. */
 export const valuesOf = (overrides: Overrides): Draft['values'] => Object.fromEntries(Object.entries(overrides).map(([path, value]) => [path, plain(value)]));

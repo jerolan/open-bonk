@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -39,6 +39,10 @@ function read(): { plan: Plan; notes: string[]; json?: string } | undefined {
   if (!POLICIES.includes(values.policy)) throw new InvalidSetup([`--policy must be one of ${POLICIES.join(', ')}.`]);
   const seconds = whole(values.seconds, '--seconds', 1, 7200);
   const { setup: { seed, ...setup }, notes } = fromPreset(readFileSync(values.preset, 'utf8'), buildName());
+
+  // Links are the same file under another name.
+  const file = (path: string) => { const { dev, ino } = statSync(path, { bigint: true }); return `${dev}:${ino}`; };
+  if (values.json && existsSync(values.json) && file(values.json) === file(values.preset)) throw new InvalidSetup(['--json would replace the preset. Choose another file.']);
 
   const sample = values.sample === undefined ? undefined : whole(values.sample, '--sample', 1, MOST);
   let seeds = Array.from({ length: sample ?? 10 }, (_, i) => seed + i);

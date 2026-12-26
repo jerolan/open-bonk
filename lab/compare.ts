@@ -43,13 +43,14 @@ export function measure({ setup, policy, seconds }: Plan, side: Side, seed: numb
   let bossAt: number | null = null;
   let [samples, awake, awakePeak] = [0, 0, 0];
   const look = () => {
-    if (run.boss) bossAt ??= run.time;
-    if (run.time - start.time < samples) return;
-    // Once per second of play.
-    samples++;
+    // A weak boss can arrive and fall within one step.
+    if (run.boss || run.waves.bossesBeaten) bossAt ??= run.time;
     const now = run.enemies.filter((e) => !e.asleep).length;
-    awake += now;
     awakePeak = Math.max(awakePeak, now);
+    if (run.time - start.time < samples) return;
+    // The mean takes one sample per second of play.
+    samples++;
+    awake += now;
   };
   const played = drive(run, policy, seconds, look, false);
   look();

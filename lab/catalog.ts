@@ -142,7 +142,7 @@ const CATALOG: Explained<Balance> = {
   },
   progression: {
     bossTime: field('Boss arrival', 's', 15, 3600, 'When the first boss arrives. Waves, enemy strength and prices keep following the Run clock.', RESTART),
-    bossReturns: field('Boss return', 's', 15, 3600, 'In Endless Mode, time from one defeated boss to the next one.'),
+    bossReturns: field('Boss return', 's', 15, 3600, 'In Endless Mode, time from one defeated boss to the next one. Settled when a boss falls, so a change made after that waits for another one.'),
     bossGrowth: field('Boss growth', 'multiplier', 1, 20, 'Health of every boss compared with the one before.'),
     spawnBase: field('Newcomers', 'enemies/s', 0, 50, 'How many arrive at the first second of a Run.'),
     spawnGrowth: field('Newcomers per minute', 'enemies/s', 0, 10, 'Added to the newcomers every minute.'),

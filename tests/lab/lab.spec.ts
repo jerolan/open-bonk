@@ -1,21 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createRun } from '../../lab/setup.ts';
+import { freshSave, parseSave, SAVE_KEY } from '../../src/save.ts';
+import { ENEMIES, MODIFIERS } from '../../src/sim/content.ts';
+import { hatUnlock, itemUnlock } from '../../src/unlocks.ts';
 import { watchErrors } from '../e2e/helpers.ts';
 import { parameter, playUntil, snapshot, until } from './lab.ts';
 
-test('a seeded Run with official rules starts from the lab and leaves the save of the player alone', async ({ page }) => {
+test('a seeded Run with official rules starts from the lab', async ({ page }) => {
   const errors = watchErrors(page);
-  // Any use of the save would show, even one that puts the same text back.
-  await page.addInitScript(() => {
-    const touched: string[] = [];
-    Object.assign(window, { touched });
-    for (const name of ['getItem', 'setItem', 'removeItem', 'clear'] as const) {
-      const original = Storage.prototype[name] as (...args: unknown[]) => unknown;
-      Storage.prototype[name] = function (this: Storage, ...args: unknown[]) {
-        touched.push(name);
-        return original.apply(this, args);
-      } as never;
-    }
-  });
   await page.goto('./');
   await page.getByRole('button', { name: 'Kobe' }).click();
   await page.getByLabel('Seed', { exact: true }).fill('42');
@@ -29,7 +21,68 @@ test('a seeded Run with official rules starts from the lab and leaves the save o
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Change setup' }).click();
   await expect(page.getByLabel('Seed', { exact: true })).toHaveValue('42');
-  expect(await page.evaluate(() => (window as unknown as { touched: string[] }).touched)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('a save on the same origin is neither read nor written, not even by a victory', async ({ page, context }) => {
+  // Made up, and recognizable wherever it would show.
+  const save = JSON.stringify({
+    ...freshSave(), sardines: 98_765, unlocks: [itemUnlock('slam'), hatUnlock('crown')], modifiers: Object.keys(MODIFIERS),
+    settings: { ...freshSave().settings, largeText: true, invertY: true },
+    loadouts: [{ cat: 'wallenna', item: 'slam', hat: 'crown' }, { cat: 'cabesita', item: null, hat: null }],
+  });
+  // The game would accept all of it.
+  expect(parseSave(save, freshSave())).toEqual({ data: JSON.parse(save), damaged: false });
+  const before = [[SAVE_KEY, save]];
+  const visitor = await context.newPage();
+  await visitor.goto('./');
+  await visitor.evaluate(([[key, value]]) => localStorage.setItem(key, value), before);
+  await visitor.close();
+
+  // Even reaching for the storage counts, whatever is done with it.
+  await page.addInitScript(() => {
+    const real = window.localStorage;
+    const touched: string[] = [];
+    Object.assign(window, { touched, stored: () => Object.entries(real) });
+    for (const name of ['localStorage', 'sessionStorage', 'indexedDB'] as const) {
+      const { get } = Object.getOwnPropertyDescriptor(window, name)!;
+      Object.defineProperty(window, name, { get() {
+        touched.push(name);
+        return get!.call(window);
+      } });
+    }
+  });
+  type Watched = { touched: string[]; stored(): [string, string][] };
+  const errors = watchErrors(page);
+  await page.goto('./');
+  expect(await page.evaluate(() => (window as unknown as Watched).stored())).toEqual(before);
+  await expect(page.getByRole('button', { name: 'Taiga' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Start Run' }).click();
+  const fresh = await until(page, (s) => (s.run?.time ?? 0) > 0);
+  const ordinary = createRun({ character: 'taiga', seed: fresh.setup!.seed, scenario: 'baseline', overrides: {} });
+  expect(fresh.run!.players[0].weapons.map((w) => w.id)).toEqual(ordinary.players[0].weapons.map((w) => w.id));
+  expect(fresh.run!.players[0].stats).toEqual(ordinary.players[0].stats);
+
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Change setup' }).click();
+  await page.getByRole('button', { name: 'Boss', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Parameters' }).fill(`${ENEMIES.vacuum.name} health`);
+  await parameter(page, `${ENEMIES.vacuum.name}: health`).fill('1');
+  await page.getByRole('button', { name: 'Start Run' }).click();
+  const won = await playUntil(page, (s) => s.screen === 'result');
+  expect(won.run).toMatchObject({ phase: 'victory', balance: { enemies: { vacuum: { hp: 1 } } } });
+  await expect(page.locator('body')).not.toContainText(/98.?765|Sardine/);
+  const untouched = async () => {
+    const after = await page.evaluate(() => ({ stored: (window as unknown as Watched).stored(), touched: (window as unknown as Watched).touched }));
+    expect(after).toEqual({ stored: before, touched: [] });
+  };
+  await untouched();
+  // The game settles an unfinished Run when its page closes. The lab has nothing to settle.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start Run' })).toBeVisible();
+  await untouched();
+  expect(await page.evaluate(() => indexedDB.databases())).toEqual([]);
+  expect(await context.cookies()).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -160,8 +213,21 @@ test('a Run in progress is tuned, refused, reset and started over', async ({ pag
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByLabel('Paused').getByRole('status')).toHaveText('Applied. Start over to use: Boss arrival.');
   expect((await snapshot(page)).run!.balance.progression.bossTime).toBe(1200);
+  const shared = async () => {
+    await page.getByRole('button', { name: 'Share preset' }).click();
+    const preset = JSON.parse(await page.getByRole('textbox', { name: 'Preset' }).inputValue());
+    await page.getByRole('button', { name: 'Back' }).click();
+    return preset;
+  };
+  // Shared now, it begins as this Run began. Shared after starting over, with the changes.
+  expect(await shared()).toMatchObject({ overrides: {}, observed: { changes: [{ values: { 'characters.taiga.speed': 20 } }, { values: { 'progression.bossTime': 60 } }], waitingForRestart: ['Boss arrival'] } });
   await page.getByRole('button', { name: 'Start over' }).click();
   const second = await until(page, (s) => s.runsStarted === 2);
+  await page.keyboard.press('Escape');
+  const again = await shared();
+  expect(again.overrides).toEqual({ 'characters.taiga.speed': 20, 'progression.bossTime': 60 });
+  expect(again.observed).not.toHaveProperty('changes');
+  await page.getByRole('button', { name: 'Resume' }).click();
   expect(second.run!.balance).toMatchObject({ progression: { bossTime: 60 }, characters: { taiga: { speed: 20 } } });
 
   await tune();
@@ -194,6 +260,13 @@ test('a higher speed takes more steps of the same length and tells what it reach
   };
   const ordinary = await rate(1);
   expect(ordinary).toBeLessThan(1.1);
+  // What was measured at 1× says nothing about 5×.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '5×' }).click();
+  await page.getByRole('button', { name: 'Share preset' }).click();
+  expect(JSON.parse(await page.getByRole('textbox', { name: 'Preset' }).inputValue()).observed.speed).toEqual({ asked: 5 });
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
   const fast = await rate(5);
   expect(fast).toBeLessThan(5.5);
   expect(fast).toBeGreaterThan(ordinary * 1.5);
@@ -280,8 +353,12 @@ test.describe('on an emulated phone in landscape', () => {
     expect(speed.asked).toBe(2);
     await page.screenshot({ path: test.info().outputPath('play.png') });
 
+    // Starting over makes the change part of the beginning, which is what a preset holds.
     await page.getByRole('button', { name: /pause/i }).tap();
     await page.screenshot({ path: test.info().outputPath('pause.png') });
+    await page.getByRole('button', { name: 'Start over' }).tap();
+    await until(page, (s) => s.runsStarted === 2 && s.screen === 'playing');
+    await page.getByRole('button', { name: /pause/i }).tap();
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'Share preset' }).tap();
     await page.getByRole('button', { name: 'Copy' }).tap();
@@ -294,6 +371,6 @@ test.describe('on an emulated phone in landscape', () => {
     await expect(page.getByRole('textbox', { name: 'Preset' })).toHaveValue(/open-bonk-lab/);
     await page.getByRole('button', { name: 'Use preset' }).tap();
     await page.getByRole('button', { name: 'Start Run' }).tap();
-    expect((await until(page, (s) => s.runsStarted === 2)).setup).toMatchObject({ scenario: 'crowd', overrides: { 'economy.perDefeat': 7 } });
+    expect((await until(page, (s) => s.runsStarted === 3)).setup).toMatchObject({ scenario: 'crowd', overrides: { 'economy.perDefeat': 7 } });
   });
 });

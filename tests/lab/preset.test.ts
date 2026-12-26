@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidSetup } from '../../lab/catalog.ts';
+import { InvalidSetup, PARAMETERS, read } from '../../lab/catalog.ts';
 import { toSetup, valuesOf } from '../../lab/draft.ts';
 import { drive } from '../../lab/pilot.ts';
-import { fromPreset, observe, toPreset } from '../../lab/preset.ts';
+import { change, fromPreset, observe, toPreset } from '../../lab/preset.ts';
 import { createRun, type Setup } from '../../lab/setup.ts';
+import { OFFICIAL } from '../../src/sim/balance.ts';
 import { retune } from '../../lab/tune.ts';
 
 const setup: Setup = { character: 'wallenna', seed: 91, scenario: 'boss', overrides: { 'progression.bossTime': 400, 'weapons.slam.damage': 0.0000005, 'economy.perDefeat': 3 } };
@@ -31,19 +32,44 @@ describe('a preset', () => {
     expect(toSetup({ character: back.character, seed: String(back.seed), scenario: back.scenario, values: valuesOf(back.overrides) })).toEqual(setup);
   });
 
-  it('describes a tuned Run without pretending that it began that way', () => {
+  it('begins as the Run began, and only lists what was tuned since', () => {
     const run = createRun(setup);
     const startedAt = run.time;
     drive(run, 'idle', 1);
     const at = run.time;
-    const tuned = retune(run, setup, { 'economy.perDefeat': 9 });
-    const text = toPreset(tuned.setup, 'a', observe(run, startedAt, { asked: 2, reached: 1.987 }, setup.overrides, [{ at, overrides: tuned.setup.overrides }]));
+    const tuned = retune(run, setup, { 'progression.bossTime': 60, 'weapons.slam.damage': 0.0000005 });
+    const text = toPreset(setup, 'a', observe(run, startedAt, { asked: 2, reached: 1.987 }, [change(at, setup.overrides, tuned.setup.overrides)], tuned.waiting));
     expect(JSON.parse(text)).toMatchObject({
-      format: 'open-bonk-lab', version: 1, build: 'a', character: 'wallenna', seed: 91, scenario: { id: 'boss', version: 1 }, overrides: { 'economy.perDefeat': 9 },
+      format: 'open-bonk-lab', version: 1, build: 'a', character: 'wallenna', seed: 91, scenario: { id: 'boss', version: 1 }, overrides: setup.overrides,
       about: expect.stringContaining('not a replay'),
-      observed: { clock: 398, played: 1, level: 48, chestsBought: 10, speed: { asked: 2, reached: 1.99 }, begunWith: setup.overrides, changes: [{ at: 398, overrides: { 'economy.perDefeat': 9 } }] },
+      observed: {
+        clock: 398, played: 1, level: 48, chestsBought: 10, speed: { asked: 2, reached: 1.99 },
+        // The reset one shows the official number again.
+        changes: [{ at: 398, values: { 'progression.bossTime': 60, 'economy.perDefeat': OFFICIAL.economy.perDefeat } }], waitingForRestart: ['Boss arrival'],
+      },
     });
-    expect(fromPreset(text, 'a').setup).toEqual(tuned.setup);
+    const { setup: back, notes } = fromPreset(text, 'a');
+    expect(createRun(back).time).toBe(startedAt);
+    expect(notes).toEqual([expect.stringContaining('changed while that Run was played')]);
+  });
+
+  it('can always be read back, however often the Run was tuned', () => {
+    const all = (factor: number) => Object.fromEntries(PARAMETERS.filter((p) => !p.integer).map((p) => [p.path, read(OFFICIAL, p.path) * factor]));
+    const [a, b] = [all(0.987654321), all(0.98765432)];
+    const changes = Array.from({ length: 5000 }, (_, i) => change(i, i % 2 ? b : a, i % 2 ? a : b));
+    const text = toPreset(setup, 'a', observe(createRun(setup), 0, { asked: 1 }, changes, []));
+    expect(fromPreset(text, 'a').setup).toEqual(setup);
+    const { observed } = JSON.parse(text);
+    expect(observed.changes.at(-1).at).toBe(4999);
+    expect(observed.changes.length).toBeGreaterThan(1);
+    expect(observed.changes.length + observed.earlierChangesLeftOut).toBe(5000);
+  });
+
+  it('keeps the smallest numbers through the fields of the lab', () => {
+    for (const value of [1e-22, 1.25e-7, 5e-324, 0.1, 1000]) {
+      const overrides = { 'rarity.random.Common': value };
+      expect(toSetup({ character: 'taiga', seed: '1', scenario: 'baseline', values: valuesOf(overrides) }).overrides).toEqual(overrides);
+    }
   });
 
   it('says when the build or the official numbers were others', () => {
@@ -70,7 +96,11 @@ describe('a preset', () => {
     expect(altered({ overrides: { 'progression.calmSeconds': 90 } })).toEqual(['Calm part cannot last longer than Pressure cycle.']);
     expect(problems(toPreset(setup, 'a').replace('"economy.perDefeat"', '"__proto__"'))).toEqual(['Unknown parameter "__proto__".']);
     expect(altered({ save: {} })).toEqual(['Unknown field "save".']);
-    expect(altered({ build: 5 })).toHaveLength(1);
+    for (const build of [5, '', 'a\n# Heading', 'x'.repeat(81)]) expect(altered({ build })).toEqual(['The preset does not say which build and rules it came from.']);
+    for (const character of [{ toString: 1 }, null, ['taiga']]) expect(altered({ character })).toContain('The Character is malformed.');
+    for (const version of ['{"toString":1}', '['.repeat(9000) + ']'.repeat(9000)]) {
+      expect(problems(toPreset(setup, 'a').replace('"version": 1', `"version": ${version}`))).toEqual(['This preset has a malformed version, and this lab reads version 1.']);
+    }
     expect(altered({ observed: 5 })).toEqual(['The observations are malformed.']);
   });
 });

@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Comparison } from '../../lab/compare.ts';
+import { measure, type Comparison } from '../../lab/compare.ts';
 import { drive } from '../../lab/pilot.ts';
 import { fromPreset } from '../../lab/preset.ts';
 import { createRun } from '../../lab/setup.ts';
@@ -44,6 +44,22 @@ describe('comparing a preset with the official rules', () => {
     expect(one.text).toContain('does not show that a rule is fair or fun for people');
   }, 60_000);
 
+  it('counts a boss that falls in the step in which it arrives', () => {
+    const setup = { character: 'taiga', scenario: 'boss', overrides: { 'enemies.vacuum.hp': 1, 'characters.taiga.area': 5, 'characters.taiga.damage': 50 } } as const;
+    const row = measure({ setup, seeds: [1], policy: 'strategic', seconds: 5 }, 'candidate', 1);
+    expect(row).toMatchObject({ outcome: 'victory', survived: 3, bossAt: OFFICIAL.progression.bossTime, bossBeatenAfter: 0 });
+  });
+
+  it('finds the highest number of enemies between two samples too', () => {
+    const plan = { setup: { character: 'taiga', scenario: 'crowd', overrides: {} }, seeds: [1], policy: 'strategic', seconds: 10 } as const;
+    const run = createRun({ ...plan.setup, seed: 1 });
+    let most = 0;
+    const count = () => (most = Math.max(most, run.enemies.filter((e) => !e.asleep).length));
+    drive(run, plan.policy, plan.seconds, count, false);
+    count();
+    expect(measure(plan, 'official', 1).awakePeak).toBe(most);
+  });
+
   it('finds no difference where there is none', () => {
     const same = join(dir, 'same.json');
     writeFileSync(same, JSON.stringify({ ...JSON.parse(preset), overrides: {} }));
@@ -75,6 +91,13 @@ describe('comparing a preset with the official rules', () => {
       expect(stdout).toBe('');
     }
     expect(existsSync(json)).toBe(false);
+    const own = join(dir, 'own.json');
+    writeFileSync(own, preset);
+    const [soft, hard] = [join(dir, 'soft.json'), join(dir, 'hard.json')];
+    symlinkSync(own, soft);
+    linkSync(own, hard);
+    for (const same of [own, soft, hard]) expect(cli('--preset', own, '--json', same).stderr).toContain('--json would replace the preset');
+    expect(readFileSync(own, 'utf8')).toBe(preset);
   }, 60_000);
 });
 

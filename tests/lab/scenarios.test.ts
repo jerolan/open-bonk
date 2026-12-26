@@ -35,7 +35,8 @@ describe('every scenario', () => {
     expect(JSON.stringify(newRun(6).players)).toBe(before);
   });
 
-  it('declares about as much progress as the pilot makes in a whole Run', () => {
+  // Twenty simulated minutes take about one on a busy machine.
+  it('declares about as much progress as the pilot makes in a whole Run', { timeout: 180_000 }, () => {
     const run = newRun(6, 'taiga');
     for (const id of ['chest', 'crowd', 'boss'] as const) {
       const { clock, level, chests } = scenarioOf(id);

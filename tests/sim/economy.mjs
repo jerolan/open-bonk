@@ -16,7 +16,8 @@ function exportLegacy(dir) {
   execFileSync('tar', ['-xf', '-', '-C', dir], { input: archive });
   mkdirSync(join(dir, 'lab'), { recursive: true });
   // Only the pilot imports the price table in this tree. It never presses Buy.
-  for (const file of ['lab/pilot.ts', 'src/sim/loot.ts', 'src/sim/balance.ts']) copyFileSync(file, join(dir, file));
+  mkdirSync(join(dir, 'tests/sim'), { recursive: true });
+  for (const file of ['lab/pilot.ts', 'tests/sim/new-run.ts', 'src/sim/loot.ts', 'src/sim/balance.ts']) copyFileSync(file, join(dir, file));
   return pathToFileURL(join(dir, 'lab/pilot.ts')).href;
 }
 
@@ -116,7 +117,7 @@ if (!isMainThread) {
   try {
     const legacy = exportLegacy(dir);
     const { drive } = await import(legacy);
-    const { newRun } = await import(new URL('new-run.ts', legacy));
+    const { newRun } = await import(new URL('../tests/sim/new-run.ts', legacy));
     for (const seed of [11, 12, 13]) {
       const run = newRun(seed, 'wallenna');
       const chest = run.discoveries.list[0];

@@ -25,3 +25,11 @@
 .param .value { display: flex; gap: 8px; align-items: center; }
 .lab .problems { border-left: 6px solid var(--hot); padding-left: 12px; white-space: pre-line; margin: 0; }
 .lab .about { margin: 8px 0 0; }
+.lab input[type='search'] { width: 100%; box-sizing: border-box; }
+.lab .restart { color: var(--gold); }
+.notice { color: var(--gold); }
+.speeds { display: flex; gap: 10px; }
+.speeds .btn { flex: 1; width: auto; text-align: center; }
+.speeds [aria-pressed='true'] { background: #6a3f2a; border-color: var(--gold); }
+#speed { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 3px 10px; background: #1b1830cc; color: var(--paper); font-size: 13px; pointer-events: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#speed[hidden] { display: none; }

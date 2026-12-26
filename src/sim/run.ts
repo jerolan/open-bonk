@@ -62,7 +62,7 @@ const LEFT_BEHIND = 46;
 export class Run {
   readonly seed: number;
   readonly modifiers: readonly ModifierId[];
-  readonly balance: Balance;
+  balance: Balance;
   /** What the Challenge Modifiers multiply together. */
   readonly challenge = { quantity: 1, speed: 1, might: 1 };
   readonly world: World = createWorld();
@@ -141,6 +141,15 @@ export class Run {
     if (won) this.phase = 'victory';
     else if (this.players.every((p) => p.downed)) this.phase = 'defeat';
     else this.offerLevelUp();
+  }
+
+  /** Plays by other rules from the next step on. Only experiments do; what already happened stays. */
+  retune(balance: Balance): void {
+    this.balance = balance;
+    for (const p of this.players) {
+      p.stats = deriveStats(p, balance);
+      p.hp = Math.min(p.hp, p.stats.maxHp);
+    }
   }
 
   /** Endless Mode needs someone left standing; otherwise the victory ends the Run. */

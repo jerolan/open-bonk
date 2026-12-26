@@ -126,3 +126,108 @@ test.describe('a scenario starts at once and is really played', () => {
     expect(paid.run!.currency).toBeLessThan(near.run!.offer!);
   });
 });
+
+test('a Run in progress is tuned, refused, reset and started over', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Start Run' }).click();
+  await until(page, (s) => (s.run?.time ?? 0) > 0.5);
+  const tune = async () => {
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Change parameters' }).click();
+  };
+  const search = page.getByRole('searchbox', { name: 'Parameters' });
+  await tune();
+  const before = (await snapshot(page)).run!;
+  await search.pressSequentially('taiga runs');
+  await expect(page.getByText('of 158 parameters')).toHaveText('1 of 158 parameters');
+  await parameter(page, 'Taiga: speed').fill('99');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Taiga: speed must be between 1 and 30 m/s.');
+  expect((await snapshot(page)).run).toEqual(before);
+
+  // Live: the same key now covers more ground.
+  await parameter(page, 'Taiga: speed').fill('20');
+  await parameter(page, 'Taiga: speed').press('Enter');
+  const { run } = await until(page, (s) => s.screen === 'playing');
+  expect(run!.players[0].stats.speed).toBe(20);
+  expect(run!.time).toBeGreaterThanOrEqual(before.time);
+
+  // Restart-only: nothing changes until a new Run begins.
+  await tune();
+  await search.fill('boss arrival');
+  await expect(page.getByText('Needs a new Run')).toBeVisible();
+  await parameter(page, 'Boss arrival').fill('60');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByLabel('Paused').getByRole('status')).toHaveText('Applied. Start over to use: Boss arrival.');
+  expect((await snapshot(page)).run!.balance.progression.bossTime).toBe(1200);
+  await page.getByRole('button', { name: 'Start over' }).click();
+  const second = await until(page, (s) => s.runsStarted === 2);
+  expect(second.run!.balance).toMatchObject({ progression: { bossTime: 60 }, characters: { taiga: { speed: 20 } } });
+
+  await tune();
+  await search.fill('');
+  await page.getByRole('button', { name: 'Reset all parameters' }).click();
+  await page.getByRole('button', { name: 'Back without applying' }).click();
+  expect((await snapshot(page)).run!.players[0].stats.speed).toBe(20);
+  await page.getByRole('button', { name: 'Change parameters' }).click();
+  await page.getByRole('button', { name: 'Reset all parameters' }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  expect((await snapshot(page)).run!.players[0].stats.speed).toBe(before.players[0].stats.speed);
+  expect((await snapshot(page)).setup!.overrides).toEqual({});
+});
+
+test('a higher speed takes more steps of the same length and tells what it reached', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Start Run' }).click();
+  await until(page, (s) => (s.run?.time ?? 0) > 0.2);
+  const rate = async (asked: number) => {
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: `${asked}×` }).click();
+    await expect(page.getByRole('button', { name: `${asked}×` })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Resume' }).click();
+    const { run, speed } = await until(page, (s) => s.speed.reached !== undefined || s.screen === 'levelup');
+    // Whole steps of 1/60 s, at any speed.
+    expect(Math.abs(run!.time * 60 - Math.round(run!.time * 60))).toBeLessThan(1e-6);
+    expect(speed.asked).toBe(asked);
+    await expect(page.locator('#speed')).toContainText(`Speed ${asked}× asked, `);
+    return speed.reached!;
+  };
+  const ordinary = await rate(1);
+  expect(ordinary).toBeLessThan(1.1);
+  const fast = await rate(5);
+  expect(fast).toBeLessThan(5.5);
+  expect(fast).toBeGreaterThan(ordinary * 1.5);
+});
+
+test.describe('on an emulated phone in landscape', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test('a Run starts, is tuned and speeds up by touch alone', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Crowd', exact: true }).tap();
+    await page.getByRole('button', { name: 'Start Run' }).tap();
+    await until(page, (s) => s.screen === 'playing');
+    await page.getByRole('button', { name: /pause/i }).tap();
+    await page.getByRole('button', { name: '2×' }).tap();
+    await page.getByRole('button', { name: 'Change parameters' }).tap();
+    await page.getByRole('searchbox', { name: 'Parameters' }).tap();
+    await page.keyboard.type('per defeat');
+    const field = parameter(page, 'Run Currency per defeat');
+    await field.tap();
+    await field.fill('7');
+    // Nothing needed is out of reach or narrower than a fingertip.
+    for (const button of await page.locator('#overlay button').all()) {
+      await button.scrollIntoViewIfNeeded();
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height), (await button.textContent())!).toBeGreaterThanOrEqual(28);
+      expect(box.x + box.width).toBeLessThanOrEqual(844);
+      expect(box.y + box.height).toBeLessThanOrEqual(390);
+    }
+    await page.screenshot({ path: test.info().outputPath('tune.png') });
+    await page.getByRole('button', { name: 'Apply', exact: true }).tap();
+    const { run, speed } = await until(page, (s) => s.screen === 'playing');
+    expect(run!.balance.economy.perDefeat).toBe(7);
+    expect(speed.asked).toBe(2);
+    await page.screenshot({ path: test.info().outputPath('play.png') });
+  });
+});

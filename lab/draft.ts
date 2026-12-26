@@ -13,6 +13,9 @@ export interface Draft {
   values: Record<string, string>;
 }
 
+/** Overrides as somebody would have typed them. */
+export const valuesOf = (overrides: Overrides): Draft['values'] => Object.fromEntries(Object.entries(overrides).map(([path, value]) => [path, String(value)]));
+
 /** Text that is not a plain decimal number becomes NaN, so checking can refuse it by name. */
 const number = (typed: string) => (/^\s*[+-]?(\d+\.?\d*|\.\d+)\s*$/.test(typed) ? Number(typed) : NaN);
 

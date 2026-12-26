@@ -8,12 +8,14 @@ import type { Run } from '../src/sim/run.ts';
 import type { CharacterId } from '../src/sim/types.ts';
 import { Stage } from '../src/stage.ts';
 import { InvalidSetup, PARAMETERS, type Domain } from './catalog.ts';
-import { toSetup, type Draft } from './draft.ts';
+import { toSetup, valuesOf, type Draft } from './draft.ts';
 import type { ScenarioId } from './scenarios.ts';
 import { createRun, MAX_SEED, type Setup } from './setup.ts';
-import { pauseView, resultView, setupView } from './views.ts';
+import { SpeedMeter, type Speed } from './speed.ts';
+import { retune } from './tune.ts';
+import { parameters, pauseView, resultView, setupView, speedText, tuneView } from './views.ts';
 
-type Screen = 'setup' | 'playing' | 'levelup' | 'paused' | 'result';
+type Screen = 'setup' | 'playing' | 'levelup' | 'paused' | 'tune' | 'result';
 
 /** The settings of a new player. The lab never opens the save of this browser. */
 const settings = freshSave(matchMedia('(prefers-reduced-motion: reduce)').matches).settings;
@@ -31,52 +33,82 @@ let goBack: () => void = () => {};
 
 const draft: Draft = { character: 'taiga', seed: '1', scenario: 'baseline', values: {} };
 const openDomains = new Set<Domain>(['progression']);
+let query = '';
+const list = () => ({ draft, open: openDomains, query, run });
+
+let speed: Speed = 1;
+const meter = new SpeedMeter();
+const speedLine = document.querySelector<HTMLElement>('#speed')!;
 
 function enter(next: Screen): void {
   screen = next;
   stage.enter(next === 'playing');
+  meter.reset();
+  speedLine.hidden = next !== 'playing';
   if (next !== 'playing') keyboard.releasePointer();
 }
 
 // --- Setup --------------------------------------------------------------------
 
 function showSetup({ focus, problems = [] }: { focus?: string; problems?: readonly string[] } = {}): void {
-  const scroll = overlay.querySelector('.lab-body')?.scrollTop ?? 0;
   enter('setup');
   goBack = () => {};
   run = undefined;
   hud.clear();
   renderer.setCharacters([draft.character]);
-  // What is wrong must not hide in a closed group.
-  if (problems.length) for (const p of PARAMETERS) if (p.path in draft.values) openDomains.add(p.domain);
-  menu.show(setupView(draft, problems, openDomains), onSetup, { focus: focus ?? 'start' });
+  showForm((list) => setupView(list, problems), onSetup, focus ?? 'start', problems);
+}
+
+function showForm(view: (of: ReturnType<typeof list>) => string, onAction: (action: string) => void, focus: string, problems: readonly string[]): void {
+  const scroll = overlay.querySelector('.lab-body')?.scrollTop ?? 0;
+  if (problems.length) {
+    // What is wrong must not hide in a closed group or behind a search.
+    query = '';
+    for (const p of PARAMETERS) if (p.path in draft.values) openDomains.add(p.domain);
+  }
+  menu.show(view(list()), onAction, { focus });
   // Whoever just caused a problem should see it.
   overlay.querySelector('.lab-body')!.scrollTop = problems.length ? 0 : scroll;
 }
 
-function onSetup(action: string): void {
+/** What the parameter list does on its own, wherever it is shown. */
+function onList(action: string): void {
   const [name, value] = action.split(':');
-  if (name === 'start') return attempt(() => toSetup(draft));
-  if (name === 'cat') draft.character = value as CharacterId;
-  if (name === 'scenario') draft.scenario = value as ScenarioId;
-  if (name === 'roll') draft.seed = String(Math.floor(Math.random() * MAX_SEED));
   if (name === 'domain' && !openDomains.delete(value as Domain)) openDomains.add(value as Domain);
   if (name === 'reset') {
     if (value) delete draft.values[value];
     else draft.values = {};
   }
+}
+
+function onSetup(action: string): void {
+  const [name, value] = action.split(':');
+  if (name === 'start') return start();
+  if (name === 'cat') draft.character = value as CharacterId;
+  if (name === 'scenario') draft.scenario = value as ScenarioId;
+  if (name === 'roll') draft.seed = String(Math.floor(Math.random() * MAX_SEED));
+  onList(action);
   showSetup({ focus: action });
 }
 
-/** Starts a Run, or stays exactly where it was and says why not. */
-function attempt(from: () => Setup): void {
+/** Does something, or stays exactly where it was and says why not. */
+function attempt(action: () => void, refuse: (problems: readonly string[]) => void): void {
   try {
-    const wanted = from();
-    begin(createRun(wanted), wanted);
+    action();
   } catch (e) {
     if (!(e instanceof InvalidSetup)) throw e;
-    showSetup({ problems: e.problems });
+    refuse(e.problems);
   }
+}
+
+function start(): void {
+  attempt(
+    () => {
+      const wanted = toSetup(draft);
+      begin(createRun(wanted), wanted);
+    },
+    (problems) => showSetup({ problems }),
+  );
 }
 
 const field = (target: EventTarget | null) => (target instanceof HTMLInputElement ? target : undefined);
@@ -86,6 +118,10 @@ overlay.addEventListener('input', (e) => {
   const [name, path] = input?.dataset.field?.split(':') ?? [];
   if (name === 'seed') draft.seed = input!.value;
   if (name === 'param') draft.values[path] = input!.value;
+  if (name === 'search') {
+    query = input!.value;
+    overlay.querySelector('.params')!.innerHTML = parameters(list());
+  }
 });
 // Typing belongs to the field, and Tab to the browser. The game listens to the whole window.
 for (const type of ['keydown', 'keyup'] as const) {
@@ -96,7 +132,9 @@ for (const type of ['keydown', 'keyup'] as const) {
       if (!menu.open || !(typing || e.code === 'Tab')) return;
       if (typing && e.code === 'Escape') return typing.blur();
       e.stopPropagation();
-      if (typing && type === 'keydown' && e.code === 'Enter' && screen === 'setup') onSetup('start');
+      if (!typing || typing.type === 'search' || type !== 'keydown' || e.code !== 'Enter') return;
+      if (screen === 'setup') start();
+      if (screen === 'tune') apply();
     },
     { capture: true },
   );
@@ -128,16 +166,57 @@ function resume(): void {
   stage.captureMouse();
 }
 
-function pause(): void {
-  if (!run || (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused')) return;
+function pause({ focus, notice }: { focus?: string; notice?: string } = {}): void {
+  if (!run || (screen !== 'playing' && screen !== 'levelup' && screen !== 'paused' && !notice)) return;
   enter('paused');
   goBack = resume;
-  menu.show(pauseView(run, setup!, startedAt), (action) => {
+  menu.show(pauseView(run, setup!, startedAt, speed, notice), (action) => {
     stage.claimAlone();
+    if (action.startsWith('speed:')) {
+      speed = Number(action.slice(6)) as Speed;
+      pause({ focus: action, notice });
+    }
+    if (action === 'tune') {
+      draft.values = valuesOf(setup!.overrides);
+      showTune();
+    }
     if (action === 'resume') resume();
     if (action === 'restart') restart();
     if (action === 'setup') showSetup();
-  });
+  }, { focus });
+}
+
+function showTune({ focus = 'apply', problems = [] }: { focus?: string; problems?: readonly string[] } = {}): void {
+  enter('tune');
+  goBack = discard;
+  showForm((list) => tuneView(list, problems), onTune, focus, problems);
+}
+
+function onTune(action: string): void {
+  if (action === 'apply') return apply();
+  if (action === 'discard') return discard();
+  onList(action);
+  showTune({ focus: action });
+}
+
+/** Forgets what was typed and not applied. */
+function discard(): void {
+  draft.values = valuesOf(setup!.overrides);
+  screen = 'paused';
+  pause({ focus: 'tune' });
+}
+
+function apply(): void {
+  attempt(
+    () => {
+      const tuned = retune(run!, setup!, toSetup(draft).overrides);
+      setup = tuned.setup;
+      draft.values = valuesOf(setup.overrides);
+      if (!tuned.waiting.length) return resume();
+      pause({ focus: 'restart', notice: `Applied. Start over to use: ${tuned.waiting.join(', ')}.` });
+    },
+    (problems) => showTune({ problems }),
+  );
 }
 
 function showLevelUp(active: Run): void {
@@ -169,9 +248,10 @@ function showResult(finished: Run): void {
   );
 }
 
-function play(active: Run, sampled: Sampled, dt: number): void {
+function play(active: Run, sampled: Sampled, dt: number, interval: number): void {
   if (stage.steer(sampled, dt)) return pause();
-  stage.advance(active, dt);
+  meter.record(interval, stage.advance(active, dt, speed));
+  speedLine.textContent = speedText(speed, meter.reached);
   present(active, stage);
   if (active.phase === 'levelup') showLevelUp(active);
   if (active.phase === 'defeat' || active.phase === 'victory') showResult(active);
@@ -195,11 +275,11 @@ function frame(now: number): void {
   const sampled = stage.devices.sample(dt);
   // Behind the orientation gate no device can press anything.
   if (stage.mustRotate()) touch.clear();
-  else if (screen === 'playing' && run) play(run, sampled, dt);
+  else if (screen === 'playing' && run) play(run, sampled, dt, interval);
   else if (screen === 'levelup' && run) {
     if (stage.updateLevelUp(run, sampled)) pause();
   } else updateMenu(sampled);
-  stage.draw(run, dt, { frozen: screen === 'paused' || screen === 'levelup' });
+  stage.draw(run, dt, { frozen: screen === 'paused' || screen === 'tune' || screen === 'levelup' });
   stage.measure(run, interval, performance.now() - started);
 }
 
@@ -210,6 +290,7 @@ const lab = {
     runsStarted,
     setup: structuredClone(setup),
     startedAt,
+    speed: { asked: speed, reached: meter.reached?.speed },
     run: run && {
       seed: run.seed,
       phase: run.phase,

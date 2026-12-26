@@ -15,7 +15,7 @@ async function hurryBoss(page: Page): Promise<void> {
   await page.route('**/assets/*.js', async (route) => {
     const response = await route.fetch();
     let body = await response.text();
-    for (const [from, to] of [['nextBoss=1200', 'nextBoss=40'], ['hp:26e3', 'hp:60']]) {
+    for (const [from, to] of [['bossTime:1200', 'bossTime:40'], ['hp:26e3', 'hp:60']]) {
       expect(body.split(from)).toHaveLength(2);
       body = body.replace(from, to);
     }

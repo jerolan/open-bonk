@@ -3,8 +3,10 @@ import { bites } from '../../src/sim/behaviors.ts';
 import { ENEMIES } from '../../src/sim/content.ts';
 import type { Run } from '../../src/sim/run.ts';
 import type { EnemyId, RunEvent } from '../../src/sim/types.ts';
-import { BOSS_TIME } from '../../src/sim/waves.ts';
+import { OFFICIAL } from '../../src/sim/balance.ts';
 import { act, newRun, pickAny } from './helpers.ts';
+
+const BOSS_TIME = OFFICIAL.progression.bossTime;
 
 const waves = (run: Run) => run.events.filter((e): e is Extract<RunEvent, { type: 'wave' }> => e.type === 'wave').map((e) => e.what);
 

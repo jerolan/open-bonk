@@ -17,9 +17,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm run lab:build
+      - run: npm run check:isolation
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run test:lab
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -1,3 +1,4 @@
+import { OFFICIAL, type Balance } from './balance.ts';
 import { behave, bites } from './behaviors.ts';
 import { CHARACTERS, ENEMIES, EVOLUTIONS, MODIFIERS } from './content.ts';
 import { CURRENCY_PER_DEFEAT } from './loot.ts';
@@ -34,6 +35,8 @@ export interface RunOptions {
   /** `item` replaces the Character's own Starting Item. */
   players: { character: CharacterId; item?: WeaponId | null }[];
   modifiers?: readonly ModifierId[];
+  /** Replaces the official rules for this Run only. The released game never does. */
+  balance?: Balance;
 }
 
 const GRAVITY = 26;
@@ -60,6 +63,7 @@ const LEFT_BEHIND = 46;
 export class Run {
   readonly seed: number;
   readonly modifiers: readonly ModifierId[];
+  readonly balance: Balance;
   /** What the Challenge Modifiers multiply together. */
   readonly challenge = { quantity: 1, speed: 1, might: 1 };
   readonly world: World = createWorld();
@@ -98,6 +102,7 @@ export class Run {
   constructor(options: RunOptions) {
     this.seed = options.seed;
     this.modifiers = [...new Set(options.modifiers)];
+    this.balance = options.balance ?? OFFICIAL;
     for (const id of this.modifiers) {
       this.challenge.quantity *= MODIFIERS[id].quantity;
       this.challenge.speed *= MODIFIERS[id].speed;

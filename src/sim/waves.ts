@@ -3,8 +3,6 @@ import { Rng } from './rng.ts';
 import type { Run } from './run.ts';
 import { STEP, type Enemy, type EnemyId, type WaveMoment } from './types.ts';
 
-/** Seconds until the boss arrives. */
-export const BOSS_TIME = 20 * 60;
 /** In Endless Mode it keeps coming back, stronger every time. */
 const BOSS_RETURNS = 5 * 60;
 
@@ -54,7 +52,7 @@ export class Waves {
   /** Starts with a couple of rats so the first fight arrives within seconds. */
   private budget = 2;
   private nextSurge = 0;
-  private nextBoss = BOSS_TIME;
+  private nextBoss: number;
   private warned = false;
   /** Minute at which Endless Mode began, and when its next surge is due. */
   private endlessFrom = 0;
@@ -65,6 +63,7 @@ export class Waves {
     seed: number,
   ) {
     this.rng = Rng.stream(seed, 'spawn');
+    this.nextBoss = run.balance.progression.bossTime;
   }
 
   update(): void {

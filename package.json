@@ -9,11 +9,16 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "lab": "vite --config vite.lab.config.ts",
+    "lab:build": "vite build --config vite.lab.config.ts",
+    "check:isolation": "node scripts/check-isolation.mjs",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "parity:write": "node --experimental-transform-types --disable-warning=ExperimentalWarning tests/sim/parity.ts --write",
     "test:e2e": "playwright test",
-    "verify": "npm run build && npm test && npm run test:e2e"
+    "test:lab": "playwright test --config playwright.lab.config.ts",
+    "verify": "npm run build && npm run lab:build && npm run check:isolation && npm test && npm run test:e2e && npm run test:lab"
   },
   "dependencies": {
     "jsqr": "1.4.0",
